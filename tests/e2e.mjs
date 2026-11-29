@@ -1173,6 +1173,21 @@ if (process.env.AE_SITE_APP) {
   await web.evaluate((id) => new Promise((r) => chrome.runtime.sendMessage(id, { type: "lbcweb:ping" }, r)), extId).catch(() => {});
   const sw = (await ctx.newPage()); await sw.goto(app("/leboncoin")); await sw.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" })); await sw.close();
   await dep?.close(); await web.close();
+  // Administration du site sans extension à jour : les fiches Vinpic s'affichent quand même (lues par Barapics), publication en attente de l'extension.
+  rpc.aliedge_am_admin = true; vinpicAdmin = true;
+  const adm = await ctx.newPage();
+  await adm.goto("https://ivanbara.com/aliedge/app#admin");
+  await adm.evaluate(() => { localStorage.setItem("ae_ext_id", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); localStorage.setItem("aliedge_web_session", JSON.stringify({ access_token: "jwt", refresh_token: "r", expires_at: Date.now() + 3600e3, email: "admin@example.com" })); });
+  await adm.reload();
+  await adm.waitForSelector("#admlbc [data-bp]", { timeout: 12000 }).catch(() => {});
+  const arows = await adm.locator("#admlbc [data-bp]").count();
+  const atitle = await adm.locator("#admlbc h2").first().innerText().catch(() => "");
+  await adm.click("#admlbc [data-bp='0']").catch(() => {});
+  const goDisabled = await adm.locator("#admlbc #lbcgo").isDisabled().catch(() => null);
+  await adm.screenshot({ path: path.join(shots || os.tmpdir(), "web-admin-leboncoin.png") }).catch(() => {});
+  check("administration du site : fiches Vinpic affichées même sans extension à jour (publication en attente)", arows === 2 && /Vinpic/.test(atitle) && goDisabled === true, JSON.stringify({ arows, atitle, goDisabled }));
+  rpc.aliedge_am_admin = false; vinpicAdmin = false;
+  await adm.close();
 }
 
 // Compte administrateur : les fiches Vinpic d'Ivan à la place des photos Barapics, texte adapté à Leboncoin.
