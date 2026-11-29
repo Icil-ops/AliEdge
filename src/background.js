@@ -1206,10 +1206,21 @@ async function saveLbcListing(listing) {
   if (listing) listing.photos = (listing.photos || []).filter((u) => /^https:\/\//.test(String(u))).slice(0, 10);
   await chrome.storage.local.set({ ae_lbc_listing: listing ? { ...listing, at: Date.now() } : null });
 }
-async function markLbcPosted(vintedId) {
+async function markLbcPosted(vintedId, l = null) {
   const p = (await chrome.storage.local.get("ae_lbc_posted")).ae_lbc_posted || {};
   p[vintedId] = Date.now();
   await chrome.storage.local.set({ ae_lbc_posted: p });
+  // Fiches Vinpic / photos Barapics : gardé aussi sur le compte, pour la page web et les autres ordinateurs.
+  if (String(vintedId).startsWith("bp:")) {
+    sb.insert("aliedge_lbc_posts", { item_key: String(vintedId).slice(3, 603), price: Number(l?.price) > 0 ? Math.round(Number(l.price)) : null, title: l?.title ? String(l.title).slice(0, 200) : null }, true).catch((e) => noteError("lbc:posted", e));
+  }
+}
+/** Articles déjà publiés sur Leboncoin (compte + cet ordinateur). */
+async function lbcPostedKeys() {
+  const local = (await chrome.storage.local.get("ae_lbc_posted")).ae_lbc_posted || {};
+  const keys = new Set(Object.keys(local).filter((k) => k.startsWith("bp:")).map((k) => k.slice(3)));
+  try { for (const r of await sb.select("aliedge_lbc_posts", "select=item_key&order=posted_at.desc&limit=3000") || []) keys.add(r.item_key); } catch (e) { noteError("lbc:postedKeys", e); }
+  return keys;
 }
 // ───────── Photos Barapics → Leboncoin : le membre choisit ses articles générés sur Barapics, indique seulement le prix ;
 // AliEdge rédige l'annonce (rédaction Barapics) et ouvre le dépôt Leboncoin déjà rempli, photos comprises. Le membre publie.
@@ -1219,7 +1230,8 @@ async function vinpicPage(cursor = 0) {
   try { return await barapics({ action: "vinpic:fiches", cursor }); } catch (e) { if (e?.code === "not_admin") return "no"; noteError("bp:vinpic", e); return null; }
 }
 async function bpArticles({ cursor = 0 } = {}) {
-  const posted = (await chrome.storage.local.get("ae_lbc_posted")).ae_lbc_posted || {};
+  const postedSet = await lbcPostedKeys();
+  const posted = Object.fromEntries([...postedSet].map((k) => [`bp:${k}`, 1]));
   const cache = (await chrome.storage.local.get("ae_bp_articles")).ae_bp_articles;
   const vp = cache?.admin === false && Date.now() - (cache.at || 0) < 864e5 ? null : await vinpicPage(cursor);
   if (vp && vp !== "no") {
@@ -2072,7 +2084,7 @@ const handlers = {
   },
   "lbc:next": async ({ posted = true } = {}) => {
     const { ae_lbc_queue: q, ae_lbc_listing: cur } = await chrome.storage.local.get(["ae_lbc_queue", "ae_lbc_listing"]);
-    if (posted && postedKey(cur)) await markLbcPosted(postedKey(cur));
+    if (posted && postedKey(cur)) await markLbcPosted(postedKey(cur), cur);
     if (!q || q.index + 1 >= queueLen(q)) { await chrome.storage.local.remove(["ae_lbc_queue", "ae_lbc_listing"]); return { done: true }; }
     q.index += 1;
     await chrome.storage.local.set({ ae_lbc_queue: q });
@@ -2095,7 +2107,7 @@ const handlers = {
   "lbc:stopQueue": async () => { lbcPrefetch = null; await chrome.storage.local.remove(["ae_lbc_queue", "ae_lbc_listing"]); return {}; },
   "lbc:clearListing": async ({ posted = true } = {}) => {
     const cur = (await chrome.storage.local.get("ae_lbc_listing")).ae_lbc_listing;
-    if (posted && postedKey(cur)) await markLbcPosted(postedKey(cur));
+    if (posted && postedKey(cur)) await markLbcPosted(postedKey(cur), cur);
     await chrome.storage.local.remove("ae_lbc_listing"); return {};
   },
   // Annonces Vinted du membre déjà publiées ailleurs (repère sur Vinted).

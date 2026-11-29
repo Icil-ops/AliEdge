@@ -122,6 +122,7 @@ const radarUrls = [];
 const fbRequests = [];
 const imageProxyCalls = [];
 let vinpicAdmin = false;
+const lbcPosts = [];
 const affCalls = [];
 let oplaStock = [["art_a1b2c3d4e5f6a7b8c9d0", "Sweat Nike gris", 25], ["art_b1b2c3d4e5f6a7b8c9d0", "Jean Levi's 501", 30]];
 let beebsStock = [[34000001, "Robe crochet fille", 12], [34000002, "Gilet bébé laine", 9]];
@@ -147,6 +148,7 @@ await ctx.route("**/*", async (route) => {
     }
     if (name && name in rpc) return route.fulfill({ json: rpc[name] });
     // Photos Barapics du membre (même compte) : 2 articles, photos privées lues par adresse signée.
+    if (url.pathname === "/rest/v1/aliedge_lbc_posts") { if (req.method() === "POST") lbcPosts.push(JSON.parse(req.postData() || "{}")); return route.fulfill({ status: req.method() === "POST" ? 201 : 200, json: req.method() === "POST" ? null : lbcPosts.map((p) => ({ item_key: p.item_key })) }); }
     if (url.pathname === "/rest/v1/generations") return route.fulfill({ json: [
       { id: "g1", product_url: "https://www.temu.com/fr/lampe-g-601.html", product_title: "1 pcs Lampe de chevet LED tactile", product_price: "7,90 €", image_path: "u1/a1.jpg", favorite: false, created_at: new Date().toISOString() },
       { id: "g2", product_url: "https://www.temu.com/fr/lampe-g-601.html", product_title: "1 pcs Lampe de chevet LED tactile", product_price: "7,90 €", image_path: "u1/a2.jpg", favorite: true, created_at: new Date().toISOString() },
@@ -1229,7 +1231,7 @@ if (process.env.AE_SITE_APP) {
     next = await dep.evaluate(() => ({ t: document.querySelector("[name=subject]")?.value, p: document.querySelector("[name=price]")?.value })).catch(() => ({}));
   }
   const posted = (await bp.evaluate(() => chrome.storage.local.get("ae_lbc_posted")))?.ae_lbc_posted || {};
-  check("file Leboncoin : recherche, tout cocher au prix conseillé, annonce suivante ouverte seule après la publication", visibleSearch === 2 && allChecked === 3 && next.t === "Guirlande lumineuse 10 m" && next.p === "32" && !!posted["bp:vp:31410"], JSON.stringify({ visibleSearch, allChecked, next, posted: Object.keys(posted) }));
+  check("file Leboncoin : recherche, tout cocher au prix conseillé, annonce suivante ouverte seule après la publication", visibleSearch === 2 && allChecked === 3 && next.t === "Guirlande lumineuse 10 m" && next.p === "32" && !!posted["bp:vp:31410"] && lbcPosts.some((p) => p.item_key === "vp:31410" && p.price === 29), JSON.stringify({ visibleSearch, allChecked, next, posted: Object.keys(posted), lbcPosts }));
   check("admin : fiches Vinpic listées (avec « voir plus »), prix conseillé repris, texte sans hashtags ni « à compléter », dépôt rempli", /Vinpic/.test(title) && rows1 === 2 && rows2 === 3 && suggested === "32" && filled.t === "Couronne de Noël artificielle multicolore" && filled.p === "29" && /Parfait état/.test(filled.d || "") && !/#|compléter/.test(filled.d || "") && (l.photos || []).length === 3, JSON.stringify({ title, rows1, rows2, suggested, filled, photos: (l.photos || []).length }).slice(0, 600));
   await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
   await dep?.close();
