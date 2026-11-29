@@ -2285,6 +2285,26 @@ async function pendingSalesWithSupplier(market) {
 // Seule la page de la warehouse peut demander ces ventes (externally_connectable), et seulement pour le compte Vinted
 // ouvert dans ce navigateur. Rien n'est envoyé ailleurs que dans cette page.
 const WH_ORIGINS = ["https://ivanbara.com", "https://www.ivanbara.com"];
+// Page web AliEdge (ivanbara.com/aliedge/app) : publier sur Leboncoin depuis le site. La page affiche la liste et le prix ;
+// l'extension garde la session, rédige l'annonce et remplit Leboncoin (la page n'obtient que la liste des articles).
+const LBCWEB_TYPES = { "lbcweb:ping": 1, "lbcweb:articles": 1, "lbcweb:queue": 1, "lbcweb:openApp": 1 };
+chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
+  let u = null;
+  try { u = new URL(sender.url || ""); } catch { return false; }
+  if (!WH_ORIGINS.includes(u.origin) || !/^\/aliedge\/app\/?$/.test(u.pathname) || !LBCWEB_TYPES[msg?.type]) return false;
+  (async () => {
+    if (aeDisabled) throw Object.assign(new Error("AliEdge est désactivé dans l'extension (Réglages)."), { code: "disabled" });
+    if (msg.type === "lbcweb:ping") {
+      const m = await me().catch(() => null);
+      return { version: chrome.runtime.getManifest().version, email: m && !m.anonymous ? m.email || null : null, signedIn: !!(m && !m.anonymous), lbc: await syncLbcScript().catch(() => false) };
+    }
+    if (msg.type === "lbcweb:openApp") { await chrome.tabs.create({ url: chrome.runtime.getURL("app/app.html#/leboncoin") }); return {}; }
+    if (msg.type === "lbcweb:articles") return bpArticles({ cursor: Math.max(0, Number(msg.cursor) || 0) });
+    return handlers["lbc:queueBarapics"]({ items: msg.items });
+  })().then((data) => sendResponse({ ok: true, data })).catch((e) => sendResponse({ ok: false, error: e?.message || "Action impossible.", code: e?.code || "" }));
+  return true;
+});
+
 chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   let origin = "";
   try { origin = new URL(sender.url || sender.origin || "").origin; } catch { /* inconnu */ }

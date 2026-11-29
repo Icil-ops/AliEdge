@@ -1,7 +1,7 @@
 {
-  "version": "3.8.18",
-  "notes": "Leboncoin à la chaîne : dès que tu publies une annonce, la suivante s'ouvre toute seule, déjà remplie et préparée à l'avance. Recherche, « Tout cocher au prix conseillé », articles déjà publiés masqués, jusqu'à 100 articles d'un coup.",
+  "version": "3.8.19",
+  "notes": "Publier sur Leboncoin aussi depuis le site AliEdge (ivanbara.com/aliedge/app, onglet Leboncoin) : l'extension remplit Leboncoin comme depuis le panneau.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-11-28",
+  "releaseDate": "2026-11-29",
   "minVersion": "3.0.0"
 }

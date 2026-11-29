@@ -130,6 +130,8 @@ await ctx.route("**/*", async (route) => {
   const url = new URL(req.url());
   const h = url.hostname;
   if (url.protocol === "chrome-extension:") return route.continue();
+  // Page web AliEdge (dépôt ivanbara-site, chemin donné par AE_SITE_APP) : seulement si le fichier est fourni.
+  if ((h === "ivanbara.com" || h === "www.ivanbara.com") && url.pathname === "/aliedge/app" && process.env.AE_SITE_APP) return route.fulfill({ contentType: "text/html; charset=utf-8", body: readFileSync(process.env.AE_SITE_APP, "utf8") });
   if (h === "scalelab-backend-production.up.railway.app") return route.fulfill({ contentType: "image/jpeg", body: readFileSync(path.join(root, "tests/fixtures/capture.jpg")) });
   if (h.endsWith("supabase.co")) {
     calls.push(url.pathname);
@@ -1146,6 +1148,31 @@ async function extTab(before, flowUrl, finalRe) {
   await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
   await dep?.close();
   await bp.close();
+}
+
+// Page web AliEdge : la partie Leboncoin parle à l'extension (liste des photos Barapics, prix, file ouverte sur Leboncoin).
+if (process.env.AE_SITE_APP) {
+  rpc.aliedge_am_admin = false;
+  rpc.aliedge_remote_config = {};
+  const web = await ctx.newPage();
+  await web.goto("https://ivanbara.com/aliedge/app#leboncoin");
+  await web.evaluate((id) => { localStorage.setItem("ae_ext_id", id); localStorage.setItem("aliedge_web_session", JSON.stringify({ access_token: "jwt", refresh_token: "r", expires_at: Date.now() + 3600e3, email: "membre@example.com" })); }, extId);
+  await web.reload();
+  await web.waitForSelector("#lbcrows [data-bp]", { timeout: 10000 }).catch(() => {});
+  const rows = await web.locator("#lbcrows [data-bp]").count();
+  await web.fill('[data-price="0"]', "24");
+  await web.waitForTimeout(500);
+  await web.screenshot({ path: path.join(shots || os.tmpdir(), "web-leboncoin.png"), fullPage: true }).catch(() => {});
+  const beforeW = new Set(ctx.pages());
+  await web.click("#lbcgo");
+  const dep = await extTab(beforeW, "https://www.leboncoin.fr/deposer-une-annonce", /leboncoin\.fr\/deposer-une-annonce/);
+  await dep?.waitForFunction(() => document.querySelector('input[name="price"]')?.value, null, { timeout: 9000 }).catch(() => {});
+  const f = dep ? await dep.evaluate(() => ({ t: document.querySelector("[name=subject]")?.value, p: document.querySelector("[name=price]")?.value })) : {};
+  const err = await web.locator("#lbccount").innerText().catch(() => "");
+  check("page web AliEdge : Leboncoin depuis le site (liste via l'extension, prix, annonce remplie)", rows === 2 && f.t === "Lampe de chevet LED tactile" && f.p === "24", JSON.stringify({ rows, f, err }));
+  await web.evaluate((id) => new Promise((r) => chrome.runtime.sendMessage(id, { type: "lbcweb:ping" }, r)), extId).catch(() => {});
+  const sw = (await ctx.newPage()); await sw.goto(app("/leboncoin")); await sw.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" })); await sw.close();
+  await dep?.close(); await web.close();
 }
 
 // Compte administrateur : les fiches Vinpic d'Ivan à la place des photos Barapics, texte adapté à Leboncoin.
