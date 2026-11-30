@@ -1,7 +1,7 @@
 {
-  "version": "3.8.19",
-  "notes": "Publier sur Leboncoin aussi depuis le site AliEdge (ivanbara.com/aliedge/app, onglet Leboncoin) : l'extension remplit Leboncoin comme depuis le panneau.",
+  "version": "3.8.20",
+  "notes": "Leboncoin : les articles déjà publiés sont gardés sur ton compte, repérés aussi sur la page web et tes autres ordinateurs.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-11-29",
+  "releaseDate": "2026-11-30",
   "minVersion": "3.0.0"
 }
