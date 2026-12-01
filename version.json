@@ -1,6 +1,6 @@
 {
-  "version": "3.8.21",
-  "notes": "Leboncoin : onglets « À poster » / « Postés » et bouton « ✓ Posté » pour classer une annonce déjà en ligne (jamais postée deux fois). Remplissage : la marque n'est plus devinée pour une fiche Vinpic/Barapics, l'état et la couleur sont remplis.",
+  "version": "3.8.22",
+  "notes": "Leboncoin : chaque étape remplie passe toute seule à la suivante (« Continuer », jamais « Publier ») ; ta description et ton prix remplacent ceux proposés par Leboncoin ; état mieux reconnu ; marque introuvable effacée sans bloquer.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-01",
   "minVersion": "3.0.0"

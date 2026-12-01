@@ -258,6 +258,15 @@ await ctx.route("**/*", async (route) => {
     // Accueil : carrousels d'annonces recommandées (pas de conteneur de résultats de recherche).
     if (url.pathname === "/") return html(`<main><h2>Annonces récentes</h2><ul>${Array.from({ length: 110 }, (_, i) => `<li><a aria-label="Voir l’annonce" href="https://www.leboncoin.fr/ad/vetements/${3100000000 + i}"><img alt="" src="https://img.leboncoin.fr/api/v1/lbcpb1/images/h${i}.jpg"><span title="Voir l’annonce: Veste accueil ${i}"></span><p>Veste accueil ${i}</p><span>${20 + i} €</span><p>Lyon 69003</p></a></li>`).join("")}</ul></main>`);
     if (url.pathname.startsWith("/messages")) return html(`<main><a href="https://www.leboncoin.fr/ad/accessoires_bagagerie/2900000005">Sac à bandoulière noir vintage y2k</a><div class="thread"><p>Bonjour, vous feriez 20 € ?</p></div><form><textarea name="message" placeholder="Écrire un message"></textarea><button type="button">Envoyer</button></form></main>`);
+    // Étape « Dites-nous en plus » façon Leboncoin : listes déroulantes rendues d'avance (choix avec explication), champ
+    // obligatoire déjà rempli, bouton « Continuer » vers l'étape suivante.
+    if (url.pathname === "/deposer-une-annonce/details") return html(`<main><h2>Dites-nous en plus sur votre article</h2>
+      <div><p>Univers *</p><button type="button">Femme</button></div>
+      <div><p>Marque</p><button type="button" id="b-marque">Choisissez</button></div>
+      <div><p>Couleur</p><button type="button" id="b-couleur" onclick="document.getElementById('l-couleur').hidden=false">Choisissez</button><ul id="l-couleur" hidden><li onclick="document.getElementById('b-couleur').textContent='Noir';this.parentNode.hidden=true">Noir</li><li onclick="document.getElementById('b-couleur').textContent='Rouge';this.parentNode.hidden=true">Rouge</li></ul></div>
+      <div><p>État</p><button type="button" id="b-etat" onclick="document.getElementById('l-etat').hidden=false">Choisissez</button><ul id="l-etat" role="listbox" hidden>${[["État neuf", "Jamais utilisé, avec étiquettes"], ["Très bon état", "Peu utilisé"], ["Bon état", "Quelques traces"]].map(([t, d]) => `<li role="option" onclick="document.getElementById('b-etat').textContent='${t}';this.parentNode.hidden=true"><span>${t}</span><span>${d}</span></li>`).join("")}</ul></div>
+      <button type="button" onclick="location.href='/deposer-une-annonce/fin'">Continuer</button></main>`);
+    if (url.pathname === "/deposer-une-annonce/fin") return html(`<main><h2>Description et prix</h2><label>Description de l'annonce * <textarea name="body">Texte rédigé par IA</textarea></label><label>Prix de vente souhaité * <input name="price" value="55"></label><button type="button" id="pub" onclick="this.dataset.clicked=1">Publier</button></main><script>setTimeout(() => { const t = document.querySelector('[name=body]'); t.value = 'Texte rédigé par IA (bis)'; }, 2500)</script>`);
     if (url.pathname.startsWith("/deposer-une-annonce")) return html(`<main><h1>Déposer une annonce</h1><label>Titre <input name="subject"></label><label>Description <textarea name="body"></textarea></label><label>Prix <input name="price"></label><button type="button" onclick="document.querySelector('main').innerHTML='<h1>Merci !</h1><p>Votre annonce est en cours de validation.</p>'">Publier</button></main>`);
     // Carte d'annonce telle que Leboncoin l'affiche (relevé sur une vraie page enregistrée).
     const card = (id, title, price, cp, ville) => `<li><article aria-label="${title}"><div data-qa-id="aditem_container"><a aria-label="Voir l’annonce" href="https://www.leboncoin.fr/ad/accessoires_bagagerie/${id}"><span title="Voir l’annonce: ${title}"></span></a><img alt="" src="https://img.leboncoin.fr/api/v1/lbcpb1/images/${id}.jpg?rule=ad-small"><p>${title}</p><span>${price} €</span><p>Prix: ${price} €.</p><div>dès ${price + 1},90 €</div><span>Livraison dès</span><p aria-hidden="true">Accessoires &amp; Bagagerie</p><p>Catégorie : Accessoires &amp; Bagagerie.</p><p aria-hidden="true">${ville} ${cp}</p><p>Située à ${ville} ${cp}.</p><p>10/10/2026</p><p>Date de dépôt : 10/10/2026.</p></div></article></li>`;
@@ -1162,6 +1171,25 @@ async function extTab(before, flowUrl, finalRe) {
   await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
   await dep?.close();
   await bp.close();
+}
+
+// Étape « Dites-nous en plus » : état choisi (liste rendue d'avance, libellés avec explication), couleur tirée du titre,
+// marque laissée vide pour une fiche Vinpic, puis « Continuer » cliqué tout seul (jamais « Publier »).
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Sac bandoulière croissant noir", description: "Sac neuf.", price: 24, photos: [], from: "barapics", bpKey: "vp:1", brand: "Fyrta", at: Date.now() } }));
+  const st = await ctx.newPage();
+  await st.goto("https://www.leboncoin.fr/deposer-une-annonce/details");
+  await st.waitForURL(/\/deposer-une-annonce\/fin/, { timeout: 20000 }).catch(() => {});
+  const url2 = st.url();
+  await st.waitForTimeout(5000);
+  const fin = await st.evaluate(() => ({ body: document.querySelector("[name=body]")?.value, price: document.querySelector("[name=price]")?.value, pub: !!document.getElementById("pub")?.dataset.clicked })).catch(() => ({}));
+  check("Leboncoin, dernière étape : notre description et notre prix remplacent ceux de Leboncoin (même ajoutés après), « Publier » jamais cliqué", fin.body === "Sac neuf." && fin.price === "24" && fin.pub === false, JSON.stringify(fin));
+  await st.goBack().catch(() => {});
+  check("Leboncoin, étape détails : état et couleur remplis, marque laissée vide, « Continuer » cliqué seul", /\/fin$/.test(url2), url2);
+  await sw.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
+  await st.close(); await sw.close();
 }
 
 // Page web AliEdge : la partie Leboncoin parle à l'extension (liste des photos Barapics, prix, file ouverte sur Leboncoin).

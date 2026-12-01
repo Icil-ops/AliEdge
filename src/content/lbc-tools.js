@@ -237,6 +237,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     await psleep(200);
   }
   /** Ouvre la liste du champ (re) et choisit une des valeurs (words, déjà normalisées). search : tape d'abord words[0]. */
+  let lastMiss = null;
   async function pickValue(re, words, { search = false, loose = false } = {}) {
     words = words.map(pnorm).filter(Boolean);
     const trig = rowTrigger(re);
@@ -258,8 +259,11 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       if (q) { q.focus(); setValue(q, words[0]); await psleep(1100); }
     }
     const cands = leaves().filter((x) => search || !before.has(x));
-    const opt = bestOption(cands, words, loose);
+    // Liste déjà présente dans la page (choix rendus d'avance) : on cherche aussi dans les listes ouvertes.
+    const opt = bestOption(cands, words, loose)
+      || bestOption(leaves().filter((x) => x.closest('[role="listbox"], [role="dialog"], [role="menu"], [aria-modal="true"], ul')), words, loose);
     if (!opt) {
+      lastMiss = { field: String(re).slice(1, 20), trig: `${trig.tagName.toLowerCase()}${trig.getAttribute("role") ? `/${trig.getAttribute("role")}` : ""}`, opts: [...new Set(cands.map((x) => (x.textContent || "").replace(/\s+/g, " ").trim()).filter((t) => t && t.length < 60))].slice(0, 25) };
       // Rien de bon dans la liste : on efface ce qu'on a tapé (le champ reste vide pour le membre) et on passe à la suite.
       if (search) { const q = (trig.tagName === "INPUT" ? trig : null) || trig.querySelector?.("input"); if (q && q.value) setValue(q, ""); }
       await closeOpen(trig);
@@ -449,7 +453,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     // est rempli dès qu'il apparaît (seulement s'il est vide), les photos dès que le champ photos est là.
     // Remplissage automatique (annonce reprise de Vinted ou faite depuis un produit fournisseur).
     if (l.from === "vinted" || l.title) {
-      const filled = new Set();
+      const filled = new Set(), fieldState = {};
       // Une seule fois par annonce, même si Leboncoin recharge ses étapes (sinon les photos repartiraient à chaque étape).
       const key = `ae_lbc_done_${l.vintedId || l.at || ""}`;
       const doneSet = new Set((() => { try { return JSON.parse(sessionStorage.getItem(key) || "[]"); } catch { return []; } })());
@@ -471,7 +475,9 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (!rowTrigger(re)) return;
         if (!emptyChoice(re)) { done.add(k); return; }
         tries[k]++;
-        if (await pickValue(re, words, opts)) { done.add(k); note(label); }
+        if (await pickValue(re, words, opts)) { done.add(k); note(label); return; }
+        // 3e échec : on note les choix que Leboncoin proposait (libellés du formulaire seulement) pour corriger AliEdge.
+        if (tries[k] >= 3 && lastMiss) send({ type: "lbc:fillDiag", info: `${k} · ${lastMiss.trig} · cherché ${words.slice(0, 3).join("/")} · vu ${lastMiss.opts.join(" | ")}` }).catch(() => {});
       };
       const cond = conditionOf(l);
       let ticking = false;
@@ -479,13 +485,24 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (!document.getElementById("aliedge-lbc-deposit")) return clearInterval(auto);
         if (ticking) return;
         ticking = true;
-        try { await step(); } finally { ticking = false; }
+        try { await step(); autoContinue(); } finally { ticking = false; }
       };
       const step = async () => {
+        // Titre, description, prix : les nôtres, même si Leboncoin a déjà mis les siens (description « Rédigée par IA »,
+        // prix recommandé). Pendant 25 s, si Leboncoin les remplace encore, on remet les nôtres ; dès que tu tapes dans
+        // un champ, il est à toi et AliEdge n'y touche plus.
         for (const k of ["title", "body", "price"]) {
-          if (filled.has(k) || !vals[k]) continue;
+          if (!vals[k]) continue;
           const el = findField(k);
-          if (el && !el.value) { setValue(el, vals[k]); filled.add(k); }
+          if (!el) continue;
+          const f = fieldState[k];
+          if (!f || f.el !== el) {
+            if (f?.user) continue;
+            fieldState[k] = { el, until: Date.now() + 25_000, user: false };
+            for (const ev of ["keydown", "paste", "drop"]) el.addEventListener(ev, (e) => { if (e.isTrusted && fieldState[k]?.el === el) fieldState[k].user = true; }, true);
+            if (pnorm(el.value) !== pnorm(vals[k])) setValue(el, vals[k]);
+            filled.add(k);
+          } else if (!f.user && Date.now() < f.until && pnorm(el.value) !== pnorm(vals[k])) setValue(el, vals[k]);
         }
         if (!catDone && pickSuggestedCategory(l)) { catDone = true; mark("cat"); }
         // Étape « Dites-nous en plus » : état (obligatoire) puis marque (ignorée si Leboncoin ne la connaît pas).
@@ -510,6 +527,32 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           photosDone = true; mark("photos");
           if (n) panel.querySelector("[data-fillmsg]").textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`;
         }
+      };
+      // Étape remplie → « Continuer » cliqué tout seul (jamais « Publier » : la publication reste ton geste). Une seule fois
+      // par étape ; on s'arrête si un champ obligatoire (*) est encore vide ou si Leboncoin reste sur la même étape.
+      const stepsClicked = new Set();
+      let contAt = 0;
+      const autoContinue = () => {
+        if (published || photosBusy) return;
+        const pending = Object.keys(tries).some((k) => !done.has(k) && tries[k] > 0 && tries[k] < 3);
+        if (pending) { contAt = 0; return; }
+        const btn = [...document.querySelectorAll('button, [role="button"]')].find((b) => isVis(b) && !b.disabled && !panel.contains(b) && /^(continuer|suivant)$/i.test((b.textContent || "").replace(/\s+/g, " ").trim()));
+        if (!btn) return;
+        const stepKey = `${location.pathname}|${pnorm(document.querySelector("h1, h2")?.textContent || "").slice(0, 60)}`;
+        if (stepsClicked.has(stepKey)) return;
+        const missing = [...document.querySelectorAll("label, p, span")].filter((h) => h.children.length <= 1 && isVis(h) && /\*\s*$/.test(h.textContent || "") && pnorm(h.textContent).length < 40).some((h) => {
+          const re = new RegExp(`^${pnorm(h.textContent).replace(/\s*\*\s*$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+          const t = rowTrigger(re);
+          if (!t) return false;
+          const v = pnorm(t.tagName === "INPUT" || t.tagName === "TEXTAREA" ? t.value : t.tagName === "SELECT" ? t.selectedOptions?.[0]?.textContent : t.textContent);
+          return !v || /^(choisi(r|ssez)|selectionner|s.lectionnez)/.test(v);
+        });
+        if (missing) return;
+        if (!contAt) { contAt = Date.now(); return; }
+        if (Date.now() - contAt < 1800) return;
+        contAt = 0; stepsClicked.add(stepKey);
+        const m = panel.querySelector("[data-fillmsg]"); if (m) m.textContent = "Étape remplie : je passe à la suivante. Relis tout avant de publier : c'est toi qui publies l'annonce.";
+        press(btn);
       };
       // Dès que tu publies (ou valides une étape de publication), plus rien n'est rempli ni ajouté.
       let published = false;
