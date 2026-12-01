@@ -259,7 +259,12 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     }
     const cands = leaves().filter((x) => search || !before.has(x));
     const opt = bestOption(cands, words, loose);
-    if (!opt) { await closeOpen(trig); return false; }
+    if (!opt) {
+      // Rien de bon dans la liste : on efface ce qu'on a tapé (le champ reste vide pour le membre) et on passe à la suite.
+      if (search) { const q = (trig.tagName === "INPUT" ? trig : null) || trig.querySelector?.("input"); if (q && q.value) setValue(q, ""); }
+      await closeOpen(trig);
+      return false;
+    }
     press(opt);
     await psleep(600);
     return true;
