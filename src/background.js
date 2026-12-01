@@ -2094,6 +2094,12 @@ const handlers = {
   },
   // Articles générés sur Barapics (même compte), regroupés par produit, prêts à publier sur Leboncoin.
   // Classer un article « posté sur Leboncoin » à la main (ou le remettre à poster) : gardé sur le compte.
+  // Clic sur « Publier » dans Leboncoin : l'annonce en cours passe dans « Postés » tout de suite.
+  "lbc:markCurrent": async () => {
+    const { ae_lbc_listing: cur } = await chrome.storage.local.get("ae_lbc_listing");
+    if (postedKey(cur)) await markLbcPosted(postedKey(cur), cur);
+    return {};
+  },
   "bp:markPosted": async ({ key, posted = true, title = null, price = null }) => {
     const k = String(key || "").slice(0, 600);
     if (!k) throw err("Article introuvable.");
@@ -2349,7 +2355,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (aeDisabled && !["ae:state", "ae:setDisabled", "settings:get", "auth:state", "update:state"].includes(msg.type)) { sendResponse({ ok: false, error: "AliEdge est désactivé (Réglages).", code: "disabled" }); return false; }
   // Les pages web ne peuvent appeler que les messages prévus pour les scripts de contenu.
   const fromContent = sender.tab && !sender.url?.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-  if (fromContent && !["vinted:self", "vinted:selfDiag", "lbc:fillDiag", "compare:session", "compare:cards", "compare:end", "capture:done", "coupons:list", "coupons:add", "coupons:vote", "open:panel", "vinted:item", "vinted:member", "vinted:cards", "lbc:cards", "lbc:profile", "lbc:trackedIds", "lbc:track", "lbc:untrack", "catalog:autoSeen", "lbc:link", "lbc:listing", "lbc:itemInfo", "lbc:badges", "lbc:bestTimes", "lbc:replies", "lbc:offer", "lbc:saveListing", "lbc:open", "lbc:next", "lbc:stopQueue", "lbc:clearListing", "vinted:postedIds", "vinted:ownItems", "photos:get", "xpost:all", "settings:sellAddress", "settings:autoPublish", "vinted:isOwn", "suggest:get", "suggest:vote", "settings:pill", "tracker:add", "competitor:ids", "competitor:sellerOf", "competitor:remove", "open:barapics", "product:changed", "aff:open", ...TOUR_CONTENT_TYPES, ...CHANNEL_CONTENT_TYPES].includes(msg.type)) return false;
+  if (fromContent && !["vinted:self", "vinted:selfDiag", "lbc:fillDiag", "lbc:markCurrent", "compare:session", "compare:cards", "compare:end", "capture:done", "coupons:list", "coupons:add", "coupons:vote", "open:panel", "vinted:item", "vinted:member", "vinted:cards", "lbc:cards", "lbc:profile", "lbc:trackedIds", "lbc:track", "lbc:untrack", "catalog:autoSeen", "lbc:link", "lbc:listing", "lbc:itemInfo", "lbc:badges", "lbc:bestTimes", "lbc:replies", "lbc:offer", "lbc:saveListing", "lbc:open", "lbc:next", "lbc:stopQueue", "lbc:clearListing", "vinted:postedIds", "vinted:ownItems", "photos:get", "xpost:all", "settings:sellAddress", "settings:autoPublish", "vinted:isOwn", "suggest:get", "suggest:vote", "settings:pill", "tracker:add", "competitor:ids", "competitor:sellerOf", "competitor:remove", "open:barapics", "product:changed", "aff:open", ...TOUR_CONTENT_TYPES, ...CHANNEL_CONTENT_TYPES].includes(msg.type)) return false;
   Promise.resolve(h(msg, sender))
     .then((data) => sendResponse({ ok: true, data }))
     .catch((e) => {

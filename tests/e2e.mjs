@@ -1186,6 +1186,10 @@ async function extTab(before, flowUrl, finalRe) {
   await st.waitForTimeout(5000);
   const fin = await st.evaluate(() => ({ body: document.querySelector("[name=body]")?.value, price: document.querySelector("[name=price]")?.value, pub: !!document.getElementById("pub")?.dataset.clicked })).catch(() => ({}));
   check("Leboncoin, dernière étape : notre description et notre prix remplacent ceux de Leboncoin (même ajoutés après), « Publier » jamais cliqué", fin.body === "Sac neuf." && fin.price === "24" && fin.pub === false, JSON.stringify(fin));
+  await st.click("#pub").catch(() => {});
+  await st.waitForTimeout(1500);
+  const postedNow = (await sw.evaluate(() => chrome.storage.local.get("ae_lbc_posted")))?.ae_lbc_posted || {};
+  check("Leboncoin : clic sur « Publier » → annonce classée « Postés » tout de suite (ordinateur + compte)", !!postedNow["bp:vp:1"] && lbcPosts.some((p) => p.item_key === "vp:1"), JSON.stringify({ local: Object.keys(postedNow), lbcPosts: lbcPosts.map((p) => p.item_key) }));
   await st.goBack().catch(() => {});
   check("Leboncoin, étape détails : état et couleur remplis, marque laissée vide, « Continuer » cliqué seul", /\/fin$/.test(url2), url2);
   await sw.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));

@@ -560,6 +560,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         const btn = e.target.closest?.('button, [role="button"], input[type="submit"]');
         if (btn && /^(publier|d[ée]poser|valider)( l.annonce| mon annonce)?$/i.test((btn.textContent || btn.value || "").replace(/\s+/g, " ").trim()) && !panel.contains(btn)) {
           published = true; clearInterval(auto);
+          // Classé « Posté » dans AliEdge dès le clic sur « Publier » (onglet Postés, jamais reproposé) ; « ↩ » dans AliEdge si besoin.
+          send({ type: "lbc:markCurrent" }).catch(() => {});
           // File d'annonces : dès que Leboncoin confirme la publication, la suivante s'ouvre toute seule (voir watchPublished).
           if (q) { try { sessionStorage.setItem("ae_lbc_pub", String(Date.now())); } catch { /* rien */ } }
         }
