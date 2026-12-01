@@ -169,14 +169,41 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     }
     return files;
   }
-  async function addPhotos(urls) {
+  /** Photo « mosaïque » (4 photos en une, ajoutée par Vinpic) : coupure franche, droite, au milieu, dans les deux sens. */
+  async function isCollage(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const W = 160, H = Math.max(40, Math.round(160 * bmp.height / bmp.width));
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bmp, 0, 0, W, H); bmp.close?.();
+      const d = g.getImageData(0, 0, W, H).data, L = (x, y) => { const i = (y * W + x) * 4; return 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; };
+      const prof = (n, m, at) => Array.from({ length: n - 1 }, (_, k) => { let s = 0; for (let j = 0; j < m; j++) s += Math.abs(at(k, j) - at(k + 1, j)); return s / m; });
+      const cut = (p) => {
+        const med = [...p].sort((a, b) => a - b)[Math.floor(p.length / 2)] || 1;
+        const a = Math.floor(p.length * 0.42), b = Math.ceil(p.length * 0.58);
+        const top = Math.max(...p.slice(a, b));
+        return top < 9 ? 0 : top / Math.max(med, 1.5);
+      };
+      // La coupure doit traverser toute l'image : forte en haut ET en bas (verticale), à gauche ET à droite (horizontale).
+      const hh = Math.floor(H / 2), hw = Math.floor(W / 2);
+      const vTop = cut(prof(W, hh, (x, y) => L(x, y))), vBot = cut(prof(W, H - hh, (x, y) => L(x, y + hh)));
+      const hLeft = cut(prof(H, hw, (y, x) => L(x, y))), hRight = cut(prof(H, W - hw, (y, x) => L(x + hw, y)));
+      return Math.min(vTop, vBot, hLeft, hRight) > 2.8;
+    } catch { return false; }
+  }
+  async function addPhotos(urls, { dropCollage = false } = {}) {
     if (!urls?.length) return 0;
     const input = [...document.querySelectorAll('input[type="file"]')].find((i) => !i.disabled && /image|jpe?g|png|webp|^$/i.test(i.accept || ""));
     const zone = input ? null : [...document.querySelectorAll("div, label, section, button")]
       .filter((el) => /glissez|d[ée]posez|ajouter des photos|importer|parcourir|add photos/i.test(el.textContent || "") && el.offsetParent !== null)
       .sort((a, b) => (a.textContent || "").length - (b.textContent || "").length)[0];
     if (!input && !zone) return 0;
-    const files = await photoFiles(urls);
+    let files = await photoFiles(urls);
+    if (dropCollage && files.length > 1) {
+      const keep = [];
+      for (const f of files) if (!(await isCollage(f))) keep.push(f);
+      if (keep.length) files = keep;
+    }
     if (!files.length) return 0;
     const dt = new DataTransfer();
     for (const f of input && !input.multiple ? files.slice(0, 1) : files) dt.items.add(f);
@@ -237,6 +264,43 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     await psleep(200);
   }
   /** Ouvre la liste du champ (re) et choisit une des valeurs (words, déjà normalisées). search : tape d'abord words[0]. */
+  // Listes obligatoires propres à une catégorie (« Produit * », « Type * »…) : on choisit le choix le plus proche du titre
+  // et de la description (mots en commun, synonymes), sinon « Autre(s) » ; sinon on laisse le membre choisir.
+  const OPT_SYNONYMS = {
+    tapis: ["tapis", "tenture", "tapisserie", "paillasson", "descente de lit"],
+    rideau: ["rideau", "voilage", "store", "voile"],
+    coussin: ["coussin", "oreiller", "housse de coussin"],
+    "linge de lit": ["drap", "couette", "parure", "taie"],
+    plaid: ["plaid", "couverture", "jete de", "jete canape"],
+    lampe: ["lampe", "abat jour", "suspension", "luminaire", "applique", "lampadaire"],
+    sac: ["sac", "cabas", "pochette", "besace", "bandouliere"],
+    bijou: ["bijou", "collier", "bracelet", "bague", "boucle"],
+    decoration: ["decoration", "deco", "couronne", "guirlande", "boule de noel", "bougie", "vase", "cadre"],
+  };
+  function optionScore(opt, txt) {
+    const o = pnorm(opt);
+    let sc = 0;
+    for (const w of o.split(/[^a-z0-9]+/).filter((x) => x.length >= 4)) if (new RegExp(`\\b${psing(w)}`).test(txt)) sc += 2;
+    for (const [k, syns] of Object.entries(OPT_SYNONYMS)) if (o.includes(k) && syns.some((x) => txt.includes(x))) sc += 3;
+    return sc;
+  }
+  async function pickByText(trig, txt) {
+    const before = new Set(leaves());
+    press(trig);
+    if (trig.tagName === "INPUT") { trig.focus(); trig.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", keyCode: 40, bubbles: true })); }
+    await psleep(800);
+    let cands = leaves().filter((x) => !before.has(x) && x.children.length === 0 && (x.textContent || "").trim().length > 1 && (x.textContent || "").length < 60);
+    if (!cands.length) cands = leaves().filter((x) => x.closest('[role="listbox"], [role="menu"], ul') && x.children.length === 0 && (x.textContent || "").length < 60);
+    let best = null, bestSc = 0;
+    for (const c of cands) { const sc = optionScore(c.textContent, txt); if (sc > bestSc) { best = c; bestSc = sc; } }
+    if (!best) best = cands.find((c) => /^autres?\b/.test(pnorm(c.textContent))) || null;
+    if (!best) { await closeOpen(trig); return null; }
+    const label = (best.textContent || "").trim();
+    press(best.closest('[role="option"], li, button, label') || best);
+    await psleep(600);
+    return label;
+  }
+
   let lastMiss = null;
   async function pickValue(re, words, { search = false, loose = false } = {}) {
     words = words.map(pnorm).filter(Boolean);
@@ -432,7 +496,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     panel.querySelector("[data-photos]")?.addEventListener("click", async (e) => {
       const b = e.currentTarget, msg = panel.querySelector("[data-fillmsg]");
       b.textContent = "Ajout des photos…";
-      const n = await addPhotos(l.photos || []);
+      const n = await addPhotos(l.photos || [], { dropCollage: l.from === "barapics" });
       if (n > 0) { b.textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}`; return; }
       b.textContent = "Ajouter les photos à l'annonce";
       msg.innerHTML = `Ajout automatique impossible sur cette étape : ouvre les photos et enregistre-les, puis glisse-les dans l'annonce. ${(l.photos || []).slice(0, 10).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">photo ${i + 1}</a>`).join(" · ")}`;
@@ -461,7 +525,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       let photosDone = doneSet.has("photos"), photosBusy = false, catDone = doneSet.has("cat");
       // Listes de choix (état, couleur, matière, marque) : jusqu'à 3 essais chacune, Leboncoin met parfois du temps
       // à ouvrir sa liste. Une valeur déjà choisie par le membre n'est jamais remplacée.
-      const tries = { etat: 0, couleur: 0, matiere: 0, marque: 0 }, done = new Set();
+      const tries = { etat: 0, couleur: 0, matiere: 0, marque: 0 }, done = new Set(), reqTries = {};
       const picked = [];
       const note = (what) => { picked.push(what); const m = panel.querySelector("[data-fillmsg]"); if (m) m.textContent = `Choisi automatiquement : ${picked.join(", ")}. Relis tout avant de publier : c'est toi qui publies l'annonce.`; };
       const emptyChoice = (re) => {
@@ -514,6 +578,19 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (col) await choose("couleur", /^couleurs?\b/, colorWords(col), { loose: true }, "couleur");
         if (l.material) await choose("matiere", /^matieres?\b/, [pnorm(l.material).split(/[,/]/)[0].trim()], { loose: true }, "matière");
         if (l.brand && l.from === "vinted") await choose("marque", /^marque\b/, [l.brand], { search: true }, "marque");
+        // Autres listes obligatoires encore vides (« Produit * », « Type * »…) : 2 essais chacune.
+        for (const h of [...document.querySelectorAll("label, p, span")].filter((x) => x.children.length <= 1 && isVis(x) && /\*\s*$/.test(x.textContent || "") && pnorm(x.textContent).length < 40)) {
+          const name = pnorm(h.textContent).replace(/\s*\*\s*$/, "");
+          if (!name || /^(titre|description|prix|adresse|categorie|etat|couleur|marque|matiere|vos photos|photos)/.test(name) || (reqTries[name] || 0) >= 2) continue;
+          const re = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+          const trig = emptyChoice(re);
+          if (!trig || trig.tagName === "INPUT" && trig.type !== "text" || trig.tagName === "TEXTAREA") continue;
+          reqTries[name] = (reqTries[name] || 0) + 1;
+          tries[`req:${name}`] = reqTries[name];
+          const got = await pickByText(trig, pnorm(`${l.title || ""} ${l.description || ""}`));
+          if (got) { done.add(`req:${name}`); note(`${name} (${got})`); }
+          else if (reqTries[name] >= 2) { tries[`req:${name}`] = 3; send({ type: "lbc:fillDiag", info: `obligatoire ${name} · aucun choix proche du titre` }).catch(() => {}); }
+        }
         // Photos : une seule fois par annonce, même si l'aide est relancée par une nouvelle étape (verrou posé AVANT
         // le téléchargement, qui prend quelques secondes) ; jamais si des photos sont déjà dans l'annonce ou une fois publiée.
         if (!photosDone && !photosBusy && !published && (l.photos || []).length && (document.querySelector('input[type="file"]') || /d[ée]posez jusqu|importer|ajouter des photos/i.test(document.body.innerText || ""))) {
@@ -522,7 +599,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           if (Date.now() - lock < 120_000 || document.querySelector('img[src^="blob:"]')) { photosDone = true; mark("photos"); return; }
           try { sessionStorage.setItem(`${key}_photos_lock`, String(Date.now())); } catch { /* rien */ }
           photosBusy = true;
-          const n = await addPhotos(l.photos);
+          const n = await addPhotos(l.photos, { dropCollage: l.from === "barapics" });
           photosBusy = false;
           photosDone = true; mark("photos");
           if (n) panel.querySelector("[data-fillmsg]").textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`;
@@ -538,6 +615,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (pending) { contAt = 0; return; }
         const btn = [...document.querySelectorAll('button, [role="button"]')].find((b) => isVis(b) && !b.disabled && !panel.contains(b) && /^(continuer|suivant)$/i.test((b.textContent || "").replace(/\s+/g, " ").trim()));
         if (!btn) return;
+        // Dernière page (« En cliquant sur Continuer, je confirme l'exactitude… ») : c'est ta validation, on ne clique pas.
+        if (/je confirme l.exactitude/i.test(document.body?.innerText || "")) return;
         const stepKey = `${location.pathname}|${pnorm(document.querySelector("h1, h2")?.textContent || "").slice(0, 60)}`;
         if (stepsClicked.has(stepKey)) return;
         const missing = [...document.querySelectorAll("label, p, span")].filter((h) => h.children.length <= 1 && isVis(h) && /\*\s*$/.test(h.textContent || "") && pnorm(h.textContent).length < 40).some((h) => {
@@ -558,7 +637,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       let published = false;
       document.addEventListener("click", (e) => {
         const btn = e.target.closest?.('button, [role="button"], input[type="submit"]');
-        if (btn && /^(publier|d[ée]poser|valider)( l.annonce| mon annonce)?$/i.test((btn.textContent || btn.value || "").replace(/\s+/g, " ").trim()) && !panel.contains(btn)) {
+        if (btn && /^(publier|d[ée]poser|valider)( l.annonce| mon annonce| sans booster( mon annonce)?)?$/i.test((btn.textContent || btn.value || "").replace(/\s+/g, " ").trim()) && !panel.contains(btn)) {
           published = true; clearInterval(auto);
           // Classé « Posté » dans AliEdge dès le clic sur « Publier » (onglet Postés, jamais reproposé) ; « ↩ » dans AliEdge si besoin.
           send({ type: "lbc:markCurrent" }).catch(() => {});
@@ -664,6 +743,11 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   function watchPublished() {
     let at = 0;
     try { at = Number(sessionStorage.getItem("ae_lbc_pub") || 0); } catch { return; }
+    // Page « Boostez votre annonce » (juste avant « Déposer sans booster ») : la publication est en cours.
+    if (!at && /boostez votre annonce/i.test(document.body?.innerText || "") && document.getElementById("aliedge-lbc-deposit")) {
+      at = Date.now();
+      try { sessionStorage.setItem("ae_lbc_pub", String(at)); } catch { /* rien */ }
+    }
     if (!at || pubShown) return;
     if (Date.now() - at > 15 * 60_000) { try { sessionStorage.removeItem("ae_lbc_pub"); } catch { /* rien */ } return; }
     const onForm = /^\/deposer-une-annonce\/?$/.test(location.pathname) && document.querySelector('input[name="subject"], textarea[name="body"]');

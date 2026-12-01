@@ -262,6 +262,7 @@ await ctx.route("**/*", async (route) => {
     // obligatoire déjà rempli, bouton « Continuer » vers l'étape suivante.
     if (url.pathname === "/deposer-une-annonce/details") return html(`<main><h2>Dites-nous en plus sur votre article</h2>
       <div><p>Univers *</p><button type="button">Femme</button></div>
+      <div><p>Produit *</p><button type="button" id="b-produit" onclick="document.getElementById('l-produit').hidden=false">Choisissez</button><ul id="l-produit" hidden>${["Coussin", "Rideaux, voilage et store", "Sacs et bagages"].map((t) => `<li onclick="document.getElementById('b-produit').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul></div>
       <div><p>Marque</p><button type="button" id="b-marque">Choisissez</button></div>
       <div><p>Couleur</p><button type="button" id="b-couleur" onclick="document.getElementById('l-couleur').hidden=false">Choisissez</button><ul id="l-couleur" hidden><li onclick="document.getElementById('b-couleur').textContent='Noir';this.parentNode.hidden=true">Noir</li><li onclick="document.getElementById('b-couleur').textContent='Rouge';this.parentNode.hidden=true">Rouge</li></ul></div>
       <div><p>État</p><button type="button" id="b-etat" onclick="document.getElementById('l-etat').hidden=false">Choisissez</button><ul id="l-etat" role="listbox" hidden>${[["État neuf", "Jamais utilisé, avec étiquettes"], ["Très bon état", "Peu utilisé"], ["Bon état", "Quelques traces"]].map(([t, d]) => `<li role="option" onclick="document.getElementById('b-etat').textContent='${t}';this.parentNode.hidden=true"><span>${t}</span><span>${d}</span></li>`).join("")}</ul></div>
@@ -1183,6 +1184,7 @@ async function extTab(before, flowUrl, finalRe) {
   await st.goto("https://www.leboncoin.fr/deposer-une-annonce/details");
   await st.waitForURL(/\/deposer-une-annonce\/fin/, { timeout: 20000 }).catch(() => {});
   const url2 = st.url();
+  const produit = await sw.evaluate(() => 1).then(() => null);
   await st.waitForTimeout(5000);
   const fin = await st.evaluate(() => ({ body: document.querySelector("[name=body]")?.value, price: document.querySelector("[name=price]")?.value, pub: !!document.getElementById("pub")?.dataset.clicked })).catch(() => ({}));
   check("Leboncoin, dernière étape : notre description et notre prix remplacent ceux de Leboncoin (même ajoutés après), « Publier » jamais cliqué", fin.body === "Sac neuf." && fin.price === "24" && fin.pub === false, JSON.stringify(fin));

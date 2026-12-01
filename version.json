@@ -1,6 +1,6 @@
 {
-  "version": "3.8.22",
-  "notes": "Leboncoin : chaque étape remplie passe toute seule à la suivante (« Continuer », jamais « Publier ») ; ta description et ton prix remplacent ceux proposés par Leboncoin ; état mieux reconnu ; marque introuvable effacée sans bloquer.",
+  "version": "3.8.23",
+  "notes": "Leboncoin : annonce classée « Postés » dès « Publier » / « Déposer sans booster », la suivante s'ouvre après la confirmation ; listes obligatoires (« Produit », « Type ») choisies d'après le titre ; photo mosaïque (4 en 1) de Vinpic écartée ; page de validation finale jamais cliquée à ta place.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-01",
   "minVersion": "3.0.0"
