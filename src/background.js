@@ -1212,7 +1212,7 @@ async function markLbcPosted(vintedId, l = null) {
   await chrome.storage.local.set({ ae_lbc_posted: p });
   // Fiches Vinpic / photos Barapics : gardé aussi sur le compte, pour la page web et les autres ordinateurs.
   if (String(vintedId).startsWith("bp:")) {
-    sb.insert("aliedge_lbc_posts", { item_key: String(vintedId).slice(3, 603), price: Number(l?.price) > 0 ? Math.round(Number(l.price)) : null, title: l?.title ? String(l.title).slice(0, 200) : null }, true).catch((e) => noteError("lbc:posted", e));
+    return sb.insert("aliedge_lbc_posts", { item_key: String(vintedId).slice(3, 603), price: Number(l?.price) > 0 ? Math.round(Number(l.price)) : null, title: l?.title ? String(l.title).slice(0, 200) : null }, true).catch((e) => noteError("lbc:posted", e));
   }
 }
 /** Articles déjà publiés sur Leboncoin (compte + cet ordinateur). */
@@ -2093,6 +2093,17 @@ const handlers = {
     return { done: false, index: q.index, total: queueLen(q), sell: LBC_DEPOSIT };
   },
   // Articles générés sur Barapics (même compte), regroupés par produit, prêts à publier sur Leboncoin.
+  // Classer un article « posté sur Leboncoin » à la main (ou le remettre à poster) : gardé sur le compte.
+  "bp:markPosted": async ({ key, posted = true, title = null, price = null }) => {
+    const k = String(key || "").slice(0, 600);
+    if (!k) throw err("Article introuvable.");
+    if (posted) { await markLbcPosted(`bp:${k}`, { title, price }); return { posted: true }; }
+    const p = (await chrome.storage.local.get("ae_lbc_posted")).ae_lbc_posted || {};
+    delete p[`bp:${k}`];
+    await chrome.storage.local.set({ ae_lbc_posted: p });
+    await sb.remove("aliedge_lbc_posts", `item_key=eq.${encodeURIComponent(k)}`).catch((e) => noteError("lbc:unpost", e));
+    return { posted: false };
+  },
   "bp:articles": async ({ cursor = 0 } = {}) => bpArticles({ cursor: Math.max(0, Number(cursor) || 0) }),
   "lbc:queueBarapics": async ({ items = [] }) => {
     const list = (Array.isArray(items) ? items : []).map((i) => ({ key: String(i?.key || "").slice(0, 600), price: Math.max(0, Math.min(99999, Math.round(Number(i?.price) || 0))) })).filter((i) => i.key).slice(0, 100);

@@ -148,6 +148,7 @@ await ctx.route("**/*", async (route) => {
     }
     if (name && name in rpc) return route.fulfill({ json: rpc[name] });
     // Photos Barapics du membre (même compte) : 2 articles, photos privées lues par adresse signée.
+    if (url.pathname === "/rest/v1/aliedge_lbc_posts" && req.method() === "DELETE") { const k = decodeURIComponent((url.search.match(/item_key=eq\.([^&]+)/) || [])[1] || ""); for (let i = lbcPosts.length - 1; i >= 0; i--) if (lbcPosts[i].item_key === k) lbcPosts.splice(i, 1); return route.fulfill({ status: 204, body: "" }); }
     if (url.pathname === "/rest/v1/aliedge_lbc_posts") { if (req.method() === "POST") lbcPosts.push(JSON.parse(req.postData() || "{}")); return route.fulfill({ status: req.method() === "POST" ? 201 : 200, json: req.method() === "POST" ? null : lbcPosts.map((p) => ({ item_key: p.item_key })) }); }
     if (url.pathname === "/rest/v1/generations") return route.fulfill({ json: [
       { id: "g1", product_url: "https://www.temu.com/fr/lampe-g-601.html", product_title: "1 pcs Lampe de chevet LED tactile", product_price: "7,90 €", image_path: "u1/a1.jpg", favorite: false, created_at: new Date().toISOString() },
@@ -1137,6 +1138,17 @@ async function extTab(before, flowUrl, finalRe) {
   const disabledBefore = await bp.locator("#bpgo").isDisabled().catch(() => null);
   await bp.fill('[data-bpprice="0"]', "22");
   const checked = await bp.locator('[data-bp="0"]').isChecked().catch(() => false);
+  // « ✓ Posté » à la main : l'article passe dans l'onglet « Postés », gardé sur le compte ; « ↩ » le remet à poster.
+  await bp.click('[data-mark="1"]');
+  await bp.waitForFunction(() => document.querySelector('[data-row="1"]')?.hidden === true, null, { timeout: 5000 }).catch(() => {});
+  const markState = { hidden: await bp.evaluate(() => document.querySelector('[data-row="1"]').hidden), done: await bp.locator("#bpn-done").innerText(), saved: lbcPosts.some((p) => p.item_key === "https://www.shein.com/sac-p-9.html") };
+  await bp.click('[data-bptab="done"]');
+  markState.visibleInDone = await bp.evaluate(() => !document.querySelector('[data-row="1"]').hidden && document.querySelector('[data-row="0"]').hidden);
+  await bp.click('[data-mark="1"]');
+  await bp.waitForFunction(() => document.querySelector('#bpn-done')?.textContent === "0", null, { timeout: 5000 }).catch(() => {});
+  markState.back = !lbcPosts.some((p) => p.item_key === "https://www.shein.com/sac-p-9.html");
+  await bp.click('[data-bptab="todo"]');
+  check("Leboncoin : « ✓ Posté » classe l'article dans « Postés » (compte), « ↩ » le remet à poster", markState.hidden && markState.done === "1" && markState.saved && markState.visibleInDone && markState.back, JSON.stringify(markState));
   await bp.waitForTimeout(900);
   await bp.screenshot({ path: path.join(shots || os.tmpdir(), "barapics-leboncoin.png") }).catch(() => {});
   const beforeBp = new Set(ctx.pages());

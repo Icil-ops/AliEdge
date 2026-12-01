@@ -808,7 +808,7 @@ async function viewLeboncoin() {
   return `<div class="stack">${head}
     <div class="bp-tools">
       <input class="input" type="search" id="bpsearch" placeholder="Rechercher un article" aria-label="Rechercher un article">
-      <label class="bp-opt"><input type="checkbox" id="bphide" ${bpHide() ? "checked" : ""}> Masquer les déjà publiés</label>
+      <div class="bp-tabs" role="tablist"><button type="button" role="tab" data-bptab="todo" aria-selected="true">À poster <b id="bpn-todo"></b></button><button type="button" role="tab" data-bptab="done" aria-selected="false">Postés <b id="bpn-done"></b></button></div>
       <button class="btn ghost small" type="button" id="bpall">Tout cocher au prix conseillé</button>
     </div>
     <div class="stack" style="gap:8px" id="bprows">${bpRows(state.bp.list, 0)}</div>
@@ -823,16 +823,17 @@ async function viewLeboncoin() {
 function bpRows(list, from) {
   const prices = bpPrices();
   return list.map((a, k) => { const i = from + k; return `
-    <label class="card bp-row${a.posted ? " posted" : ""}" data-row="${i}" data-q="${esc(bpNorm(a.title))}"${a.posted && bpHide() ? " hidden" : ""}>
+    <label class="card bp-row${a.posted ? " posted" : ""}" data-row="${i}" data-q="${esc(bpNorm(a.title))}"${a.posted ? " hidden" : ""}>
       <input type="checkbox" data-bp="${i}" ${!a.posted && prices[a.key] ? "checked" : ""} aria-label="Choisir ${esc(a.title)}">
       <span class="bp-thumb">${a.thumbs[0] ? `<img src="${esc(a.thumbs[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}${a.count > 1 ? `<i>${a.count}</i>` : ""}</span>
       <span class="bp-info"><b>${esc(a.title)}</b><span class="small muted">${a.supplierPrice ? `Acheté ${esc(a.supplierPrice)}` : `${a.count} photo${a.count > 1 ? "s" : ""}`}${a.posted ? " · déjà publié" : ""}</span></span>
+      <button type="button" class="bp-mark" data-mark="${i}" title="${a.posted ? "Remettre dans « À poster »" : "Classer dans « Postés » (déjà sur Leboncoin)"}">${a.posted ? "↩" : "✓ Posté"}</button>
       <span class="bp-price"><input class="input num" type="number" inputmode="decimal" min="1" max="99999" step="1" placeholder="${a.suggested ? esc(a.suggested) : "Prix"}" data-bpprice="${i}" value="${esc(prices[a.key] || "")}" aria-label="Prix en euros"><span class="muted">€</span></span>
     </label>`; }).join("");
 }
 function bindLeboncoin() {
   const list = state.bp?.list || [];
-  const picked = () => [...document.querySelectorAll("[data-bp]")].filter((c) => c.checked).map((c) => ({ a: list[Number(c.dataset.bp)], price: Number(document.querySelector(`[data-bpprice="${c.dataset.bp}"]`)?.value) || 0 }));
+  const picked = () => [...document.querySelectorAll("[data-bp]")].filter((c) => c.checked && !list[Number(c.dataset.bp)]?.posted).map((c) => ({ a: list[Number(c.dataset.bp)], price: Number(document.querySelector(`[data-bpprice="${c.dataset.bp}"]`)?.value) || 0 }));
   const update = () => {
     const p = picked(), missing = p.filter((x) => !x.price).length;
     const go = document.getElementById("bpgo"), count = document.getElementById("bpcount");
@@ -861,17 +862,45 @@ function bindLeboncoin() {
   });
   // Recherche, masquage des articles déjà publiés, tout cocher (articles visibles) au prix conseillé.
   const filter = () => {
-    const q = bpNorm(document.getElementById("bpsearch")?.value || "").trim(), hide = document.getElementById("bphide")?.checked;
-    let shown = 0;
+    const q = bpNorm(document.getElementById("bpsearch")?.value || "").trim(), tab = state.bpTab || "todo";
+    let shown = 0, nTodo = 0, nDone = 0;
     document.querySelectorAll("[data-row]").forEach((r) => {
       const a = list[Number(r.dataset.row)];
-      const vis = (!q || q.split(/\s+/).every((w) => r.dataset.q.includes(w))) && !(hide && a?.posted);
+      if (a?.posted) nDone += 1; else nTodo += 1;
+      const vis = (!q || q.split(/\s+/).every((w) => r.dataset.q.includes(w))) && (tab === "done" ? !!a?.posted : !a?.posted);
       r.hidden = !vis; if (vis) shown += 1;
     });
-    const none = document.getElementById("bpnone"); if (none) none.hidden = shown > 0;
+    const nt = document.getElementById("bpn-todo"), nd = document.getElementById("bpn-done");
+    if (nt) nt.textContent = nTodo; if (nd) nd.textContent = nDone;
+    const none = document.getElementById("bpnone"); if (none) { none.hidden = shown > 0; none.textContent = tab === "done" ? "Aucun article classé « Postés »." : "Aucun article ne correspond."; }
   };
   document.getElementById("bpsearch")?.addEventListener("input", filter);
-  document.getElementById("bphide")?.addEventListener("change", (e) => { try { localStorage.setItem("ae_bp_hide", e.target.checked ? "1" : "0"); } catch { /* ignoré */ } filter(); });
+  document.querySelectorAll("[data-bptab]").forEach((t) => t.addEventListener("click", () => {
+    state.bpTab = t.dataset.bptab;
+    document.querySelectorAll("[data-bptab]").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+    filter();
+  }));
+  // ✓ Posté : l'article passe dans « Postés » (et n'est plus proposé) ; ↩ le remet dans « À poster ».
+  rowsEl?.addEventListener("click", async (e) => {
+    const b = e.target.closest?.("[data-mark]");
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const i = Number(b.dataset.mark), a = list[i], row = b.closest("[data-row]");
+    if (!a) return;
+    const to = !a.posted;
+    b.disabled = true;
+    try {
+      await api("bp:markPosted", { key: a.key, posted: to, title: a.title, price: Number(row.querySelector("[data-bpprice]")?.value) || null });
+      a.posted = to;
+      row.classList.toggle("posted", to);
+      b.textContent = to ? "↩" : "✓ Posté";
+      b.title = to ? "Remettre dans « À poster »" : "Classer dans « Postés » (déjà sur Leboncoin)";
+      const cb = row.querySelector("[data-bp]"); if (to && cb) cb.checked = false;
+      filter(); update();
+      toast(to ? "Classé dans « Postés »" : "Remis dans « À poster »");
+    } catch (err) { toast(err?.message || "Action impossible."); }
+    b.disabled = false;
+  });
   document.getElementById("bpall")?.addEventListener("click", () => {
     let n = 0, noPrice = 0;
     document.querySelectorAll("[data-row]:not([hidden])").forEach((r) => {

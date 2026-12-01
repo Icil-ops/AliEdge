@@ -326,6 +326,12 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (hit) return hit[0];
     return l.from === "vinted" ? null : "neuf avec etiquette";
   }
+  /** Couleur citée dans le titre (« Sac croissant tissu noir ») : la première reconnue, sinon rien. */
+  const TITLE_COLORS = ["noir", "blanc", "gris", "beige", "creme", "camel", "marron", "bordeaux", "rouge", "rose", "orange", "jaune", "moutarde", "kaki", "vert", "turquoise", "bleu marine", "bleu", "violet", "lila", "dore", "argente", "multicolore"];
+  function colorInText(t) {
+    const txt = ` ${pnorm(t).replace(/[^a-z0-9]+/g, " ")} `;
+    return TITLE_COLORS.find((c) => new RegExp(`\\s${c}(e|s|es)?\\s`).test(txt)) || "";
+  }
   /** Couleurs Vinted (« Rouge, Blanc ») → liste de Leboncoin (la première ; « Multicolore » s'il y en a plusieurs). */
   function colorWords(v) {
     const list = String(v || "").split(/[,/&]| et /).map((x) => pnorm(x)).filter(Boolean);
@@ -478,10 +484,14 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         }
         if (!catDone && pickSuggestedCategory(l)) { catDone = true; mark("cat"); }
         // Étape « Dites-nous en plus » : état (obligatoire) puis marque (ignorée si Leboncoin ne la connaît pas).
-        if (cond) await choose("etat", /^etat\b/, condWords(cond), {}, "état");
-        if (l.color) await choose("couleur", /^couleurs?\b/, colorWords(l.color), { loose: true }, "couleur");
+        // État (libellés Leboncoin parfois suivis d'une explication : « État neuf · Jamais utilisé… »), puis couleur si elle
+        // est vide (celle de l'annonce, sinon une couleur citée dans le titre). La marque n'est remplie que pour un repost
+        // Vinted (vraie marque) : pour une fiche Vinpic / Barapics on la laisse au membre.
+        if (cond) await choose("etat", /^etat\b/, condWords(cond), { loose: true }, "état");
+        const col = l.color || (Array.isArray(l.colors) && l.colors.length ? l.colors.join(", ") : "") || colorInText(l.title);
+        if (col) await choose("couleur", /^couleurs?\b/, colorWords(col), { loose: true }, "couleur");
         if (l.material) await choose("matiere", /^matieres?\b/, [pnorm(l.material).split(/[,/]/)[0].trim()], { loose: true }, "matière");
-        if (l.brand) await choose("marque", /^marque\b/, [l.brand], { search: true }, "marque");
+        if (l.brand && l.from === "vinted") await choose("marque", /^marque\b/, [l.brand], { search: true }, "marque");
         // Photos : une seule fois par annonce, même si l'aide est relancée par une nouvelle étape (verrou posé AVANT
         // le téléchargement, qui prend quelques secondes) ; jamais si des photos sont déjà dans l'annonce ou une fois publiée.
         if (!photosDone && !photosBusy && !published && (l.photos || []).length && (document.querySelector('input[type="file"]') || /d[ée]posez jusqu|importer|ajouter des photos/i.test(document.body.innerText || ""))) {

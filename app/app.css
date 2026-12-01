@@ -592,7 +592,7 @@ dialog.salesheet::backdrop{background:rgba(18,16,25,.55)}
 @media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
 
 /* Leboncoin : articles Barapics / fiches Vinpic à publier (une ligne compacte par article, seul le prix à taper). */
-.bp-row { display: grid; grid-template-columns: 18px 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; cursor: pointer; }
+.bp-row { display: grid; grid-template-columns: 18px 56px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 12px; cursor: pointer; }
 .bp-row.posted { opacity: .6; }
 .bp-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary, #7c5cff); margin: 0; }
 .bp-thumb { position: relative; width: 56px; height: 56px; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.05); }
@@ -609,3 +609,11 @@ dialog.salesheet::backdrop{background:rgba(18,16,25,.55)}
 .bp-tools input[type="search"] { flex: 1 1 180px; min-width: 0; }
 .bp-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .bp-row[hidden] { display: none; }
+
+.bp-tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.05); }
+.bp-tabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 9px; cursor: pointer; }
+.bp-tabs button[aria-selected="true"] { background: rgba(124,92,255,.22); color: var(--ink, #fff); }
+.bp-tabs b { font-weight: 700; margin-left: 3px; opacity: .8; }
+.bp-mark { border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: var(--ink, #fff); font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.bp-mark:hover { border-color: rgba(60,242,176,.6); color: #3cf2b0; }
+.bp-row.posted .bp-mark:hover { border-color: rgba(124,92,255,.7); color: #b9a8ff; }
