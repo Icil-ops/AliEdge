@@ -762,6 +762,21 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   // d'annonces : petit compte à rebours, puis l'annonce suivante s'ouvre, déjà remplie. Rien n'est publié par AliEdge.
   const PUBLISHED_RE = /(annonce|votre annonce)[^.]{0,40}(a bien [ée]t[ée] (d[ée]pos[ée]e|publi[ée]e|enregistr[ée]e)|est en (cours de )?(validation|v[ée]rification|mod[ée]ration)|sera (en ligne|visible|publi[ée]e))|f[ée]licitations/i;
   let pubShown = false;
+  // Clic sur le bouton qui publie (« Publier », « Déposer sans booster mon annonce »…), où qu'il soit sur Leboncoin :
+  // l'annonce AliEdge en cours passe dans « Postés » tout de suite (une seule fois par annonce).
+  const PUB_BTN = /^(publier|d[ée]poser|valider)( l.annonce| mon annonce| sans booster( mon annonce)?| gratuitement)?$/i;
+  let lastPubMark = 0;
+  const onPubClick = (e) => {
+    const btn = e.target.closest?.('button, a, [role="button"], input[type="submit"]');
+    if (!btn || btn.closest("#aliedge-lbc-deposit, #aliedge-lbc-next")) return;
+    if (!PUB_BTN.test((btn.textContent || btn.value || "").replace(/\s+/g, " ").trim())) return;
+    if (Date.now() - lastPubMark < 5000) return;
+    lastPubMark = Date.now();
+    try { sessionStorage.setItem("ae_lbc_pub", String(Date.now())); } catch { /* rien */ }
+    send({ type: "lbc:markCurrent" }).catch(() => {});
+  };
+  document.addEventListener("pointerdown", onPubClick, true);
+  document.addEventListener("click", onPubClick, true);
   function watchPublished() {
     let at = 0;
     try { at = Number(sessionStorage.getItem("ae_lbc_pub") || 0); } catch { return; }
@@ -772,6 +787,11 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       // Options payantes jamais cochées : on montre le bouton gratuit « Déposer sans booster mon annonce ».
       const free = [...document.querySelectorAll('button, a, [role="button"]')].find((b) => /d[ée]poser sans booster/i.test(b.textContent || ""));
       if (free) { free.style.outline = "3px solid #7c5cff"; free.style.outlineOffset = "3px"; free.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    }
+    // Confirmation de Leboncoin vue sans clic détecté (bouton inconnu, page rechargée) : publiée quand même.
+    if (!at && !pubShown && !/^\/deposer-une-annonce\/?$/.test(location.pathname) && /votre annonce sera en ligne|annonce (a bien [ée]t[ée] d[ée]pos[ée]e|est en cours de (validation|v[ée]rification|mod[ée]ration))/i.test(document.body?.innerText || "")) {
+      at = Date.now();
+      send({ type: "lbc:markCurrent", recent: true }).catch(() => {});
     }
     if (!at || pubShown) return;
     if (Date.now() - at > 15 * 60_000) { try { sessionStorage.removeItem("ae_lbc_pub"); } catch { /* rien */ } return; }

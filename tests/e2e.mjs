@@ -267,6 +267,7 @@ await ctx.route("**/*", async (route) => {
       <div><p>Couleur</p><button type="button" id="b-couleur" onclick="document.getElementById('l-couleur').hidden=false">Choisissez</button><ul id="l-couleur" hidden><li onclick="document.getElementById('b-couleur').textContent='Noir';this.parentNode.hidden=true">Noir</li><li onclick="document.getElementById('b-couleur').textContent='Rouge';this.parentNode.hidden=true">Rouge</li></ul></div>
       <div><p>État</p><button type="button" id="b-etat" onclick="document.getElementById('l-etat').hidden=false">Choisissez</button><ul id="l-etat" role="listbox" hidden>${[["État neuf", "Jamais utilisé, avec étiquettes"], ["Très bon état", "Peu utilisé"], ["Bon état", "Quelques traces"]].map(([t, d]) => `<li role="option" onclick="document.getElementById('b-etat').textContent='${t}';this.parentNode.hidden=true"><span>${t}</span><span>${d}</span></li>`).join("")}</ul></div>
       <button type="button" onclick="location.href='/deposer-une-annonce/fin'">Continuer</button></main>`);
+    if (url.pathname === "/deposer-une-annonce/confirmation") return html(`<main><h2>Votre annonce sera en ligne dans quelques secondes</h2><button type="button">Déposer une nouvelle annonce</button></main>`);
     if (url.pathname === "/deposer-une-annonce/fin") return html(`<main><h2>Description et prix</h2><label>Description de l'annonce * <textarea name="body">Texte rédigé par IA</textarea></label><label>Prix de vente souhaité * <input name="price" value="55"></label><p>En cliquant sur "Continuer", je confirme l'exactitude des informations.</p><button type="button" id="pub" onclick="this.dataset.clicked=1">Publier</button><button type="button" id="cont" onclick="this.dataset.clicked=1">Continuer</button></main><script>setTimeout(() => { const t = document.querySelector('[name=body]'); t.value = 'Texte rédigé par IA (bis)'; }, 2500)</script>`);
     if (url.pathname.startsWith("/deposer-une-annonce")) return html(`<main><h1>Déposer une annonce</h1><label>Titre <input name="subject"></label><label>Description <textarea name="body"></textarea></label><label>Prix <input name="price"></label><button type="button" onclick="document.querySelector('main').innerHTML='<h1>Merci !</h1><p>Votre annonce est en cours de validation.</p>'">Publier</button></main>`);
     // Carte d'annonce telle que Leboncoin l'affiche (relevé sur une vraie page enregistrée).
@@ -1192,6 +1193,14 @@ async function extTab(before, flowUrl, finalRe) {
   await st.waitForTimeout(1500);
   const postedNow = (await sw.evaluate(() => chrome.storage.local.get("ae_lbc_posted")))?.ae_lbc_posted || {};
   check("Leboncoin : clic sur « Publier » → annonce classée « Postés » tout de suite (ordinateur + compte)", !!postedNow["bp:vp:1"] && lbcPosts.some((p) => p.item_key === "vp:1"), JSON.stringify({ local: Object.keys(postedNow), lbcPosts: lbcPosts.map((p) => p.item_key) }));
+  // Confirmation de Leboncoin vue sans clic détecté (autre bouton, page rechargée) : classée « Postés » quand même.
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Sac test", description: "x", price: 20, photos: [], from: "barapics", bpKey: "vp:2", at: Date.now() } }));
+  const cf = await ctx.newPage();
+  await cf.goto("https://www.leboncoin.fr/deposer-une-annonce/confirmation");
+  await cf.waitForTimeout(3500);
+  const postedConf = (await sw.evaluate(() => chrome.storage.local.get("ae_lbc_posted")))?.ae_lbc_posted || {};
+  check("Leboncoin : page de confirmation → annonce classée « Postés » même sans clic détecté", !!postedConf["bp:vp:2"], JSON.stringify(Object.keys(postedConf)));
+  await cf.close();
   await st.goBack().catch(() => {});
   check("Leboncoin, étape détails : état et couleur remplis, marque laissée vide, « Continuer » cliqué seul", /\/fin$/.test(url2), url2);
   await sw.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));

@@ -1,6 +1,6 @@
 {
-  "version": "3.8.26",
-  "notes": "Leboncoin : sur l'aperçu final, le bouton à cliquer est mis en évidence (puis « Déposer sans booster ») : il ne reste que tes deux clics de validation.",
+  "version": "3.8.27",
+  "notes": "Leboncoin : l'article passe en « Postés » dès ton clic de publication (tous les boutons de dépôt) ou à la confirmation de Leboncoin ; la page descend toute seule jusqu'au bouton final, mis en évidence.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-02",
   "minVersion": "3.0.0"

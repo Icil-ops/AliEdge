@@ -2109,8 +2109,10 @@ const handlers = {
   // Articles générés sur Barapics (même compte), regroupés par produit, prêts à publier sur Leboncoin.
   // Classer un article « posté sur Leboncoin » à la main (ou le remettre à poster) : gardé sur le compte.
   // Clic sur « Publier » dans Leboncoin : l'annonce en cours passe dans « Postés » tout de suite.
-  "lbc:markCurrent": async () => {
+  "lbc:markCurrent": async ({ recent = false } = {}) => {
     const { ae_lbc_listing: cur } = await chrome.storage.local.get("ae_lbc_listing");
+    // Confirmation vue sans clic détecté : seulement pour une annonce préparée dans les 3 dernières heures.
+    if (recent && !(Date.now() - Number(cur?.at || 0) < 3 * 3600e3)) return {};
     if (postedKey(cur)) await markLbcPosted(postedKey(cur), cur);
     return {};
   },
