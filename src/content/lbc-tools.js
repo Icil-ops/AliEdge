@@ -62,7 +62,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       <button class="fab" type="button" aria-expanded="false"><span class="mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></span>${esc(label)}</button>`;
     const fab = root.querySelector(".fab"), panel = root.querySelector(".panel");
     fab.addEventListener("click", () => { panel.hidden = !panel.hidden; fab.setAttribute("aria-expanded", String(!panel.hidden)); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") panel.hidden = true; });
+    // Échap ne ferme le panneau que si on est dedans (pas en fermant la fenêtre de choix de fichiers ou une liste du site).
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && e.composedPath().includes(host)) panel.hidden = true; });
     document.documentElement.appendChild(host);
     return { host, root, panel };
   }
@@ -518,6 +519,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     // Remplissage automatique (annonce reprise de Vinted ou faite depuis un produit fournisseur).
     if (l.from === "vinted" || l.title) {
       const filled = new Set(), fieldState = {};
+      let photoFails = 0;
       // Une seule fois par annonce, même si Leboncoin recharge ses étapes (sinon les photos repartiraient à chaque étape).
       const key = `ae_lbc_done_${l.vintedId || l.at || ""}`;
       const doneSet = new Set((() => { try { return JSON.parse(sessionStorage.getItem(key) || "[]"); } catch { return []; } })());
@@ -599,10 +601,18 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           if (Date.now() - lock < 120_000 || document.querySelector('img[src^="blob:"]')) { photosDone = true; mark("photos"); return; }
           try { sessionStorage.setItem(`${key}_photos_lock`, String(Date.now())); } catch { /* rien */ }
           photosBusy = true;
-          const n = await addPhotos(l.photos, { dropCollage: l.from === "barapics" });
+          let n = 0;
+          try { n = await addPhotos(l.photos, { dropCollage: l.from === "barapics" }); } catch { n = 0; }
           photosBusy = false;
-          photosDone = true; mark("photos");
-          if (n) panel.querySelector("[data-fillmsg]").textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`;
+          const msg = panel.querySelector("[data-fillmsg]");
+          if (n) { photosDone = true; mark("photos"); if (msg) msg.textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`; }
+          else {
+            // Échec (photos pas encore téléchargées, zone pas prête) : on réessaie, 3 fois au plus, et on le dit.
+            photoFails += 1;
+            try { sessionStorage.removeItem(`${key}_photos_lock`); } catch { /* rien */ }
+            if (photoFails >= 3) { photosDone = true; send({ type: "lbc:fillDiag", info: `photos non ajoutées · ${(l.photos || []).length} photos · ${document.querySelector('input[type="file"]') ? "champ fichier présent" : "pas de champ fichier"}` }).catch(() => {}); }
+            if (msg) msg.textContent = photoFails >= 3 ? "Les photos n'ont pas pu être ajoutées toutes seules : clique sur « Ajouter les photos à l'annonce »." : "Ajout des photos… nouvel essai dans un instant.";
+          }
         }
       };
       // Étape remplie → « Continuer » cliqué tout seul (jamais « Publier » : la publication reste ton geste). Une seule fois
@@ -611,6 +621,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       let contAt = 0;
       const autoContinue = () => {
         if (published || photosBusy) return;
+        // Étape des photos : on ne passe pas tant qu'aucune photo n'est dans l'annonce.
+        if ((l.photos || []).length && /d[ée]posez jusqu|cliquez et d[ée]posez/i.test(document.body?.innerText || "") && !document.querySelector('img[src^="blob:"], img[src*="leboncoin"][src*="ad-"]')) return;
         const pending = Object.keys(tries).some((k) => !done.has(k) && tries[k] > 0 && tries[k] < 3);
         if (pending) { contAt = 0; return; }
         const btn = [...document.querySelectorAll('button, [role="button"]')].find((b) => isVis(b) && !b.disabled && !panel.contains(b) && /^(continuer|suivant)$/i.test((b.textContent || "").replace(/\s+/g, " ").trim()));

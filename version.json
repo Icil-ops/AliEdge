@@ -1,6 +1,6 @@
 {
-  "version": "3.8.24",
-  "notes": "Leboncoin : bouton « Publier sur Leboncoin » directement dans ta galerie Barapics (tu tapes le prix, AliEdge remplit Leboncoin).",
+  "version": "3.8.25",
+  "notes": "Leboncoin : bouton « Publier sur Leboncoin » dans ta galerie Barapics ; photos réessayées si l'ajout échoue, étape des photos jamais passée sans photo ; le panneau AliEdge ne se ferme plus en fermant la fenêtre de fichiers.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-02",
   "minVersion": "3.0.0"
