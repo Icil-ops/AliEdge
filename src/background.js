@@ -1229,11 +1229,11 @@ async function vinpicPage(cursor = 0) {
   // Membre (403) ou serveur indisponible : ses photos Barapics, comme d'habitude.
   try { return await barapics({ action: "vinpic:fiches", cursor }); } catch (e) { if (e?.code === "not_admin") return "no"; noteError("bp:vinpic", e); return null; }
 }
-async function bpArticles({ cursor = 0 } = {}) {
+async function bpArticles({ cursor = 0, source = "" } = {}) {
   const postedSet = await lbcPostedKeys();
   const posted = Object.fromEntries([...postedSet].map((k) => [`bp:${k}`, 1]));
   const cache = (await chrome.storage.local.get("ae_bp_articles")).ae_bp_articles;
-  const vp = cache?.admin === false && Date.now() - (cache.at || 0) < 864e5 ? null : await vinpicPage(cursor);
+  const vp = source === "barapics" || (cache?.admin === false && Date.now() - (cache.at || 0) < 864e5) ? null : await vinpicPage(cursor);
   if (vp && vp !== "no") {
     const list = (vp.fiches || []).map((f) => ({ key: `vp:${f.id}`, vinpicId: f.id, title: String(f.title || "").slice(0, 200), url: f.url, supplierPrice: f.cost ? `${String(f.cost).replace(".", ",")} €` : null, suggested: f.price ? Math.round(f.price) : null, at: f.createdAt ? new Date(f.createdAt * 1000).toISOString() : null, photos: f.photos || [], postedOn: f.postedOn || [] }));
     const prev = cursor > 0 && cache?.admin ? cache.list || [] : [];
@@ -1244,14 +1244,18 @@ async function bpArticles({ cursor = 0 } = {}) {
   const map = new Map();
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r.image_path) continue;
-    const key = String(r.product_url || r.product_title || r.id).slice(0, 600);
+    // Même regroupement que la galerie Barapics (lien produit, sinon titre, sinon la photo seule).
+    const t0 = String(r.product_title || "").trim();
+    const key = String(String(r.product_url || "").trim() || (t0 && t0 !== "Article" ? t0 : r.id)).slice(0, 600);
     let a = map.get(key);
     if (!a) { a = { key, title: String(r.product_title || "").trim().slice(0, 200), url: /^https:\/\//.test(r.product_url || "") ? r.product_url : null, supplierPrice: r.product_price || null, at: r.created_at, paths: [] }; map.set(key, a); }
     if (r.favorite) a.paths.unshift(r.image_path); else a.paths.push(r.image_path);
   }
   const list = [...map.values()].slice(0, 60).map((a) => ({ ...a, paths: a.paths.slice(0, 10) }));
   const signed = list.length ? await sb.signUrls("photos", list.flatMap((a) => a.paths.slice(0, 3)), 6 * 3600).catch(() => ({})) : {};
-  await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: vp === "no" || cache?.admin === false ? false : null, list } });
+  // Liste demandée par la galerie Barapics (admin compris) : gardée à part, sans toucher à la liste Vinpic de l'administrateur.
+  if (source === "barapics") await chrome.storage.local.set({ ae_bp_gen: { at: Date.now(), list } });
+  else await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: vp === "no" || cache?.admin === false ? false : null, list } });
   return { source: "barapics", next: null, total: list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Article sans titre", supplierPrice: a.supplierPrice, suggested: suggestFromCost(a.supplierPrice), at: a.at, count: a.paths.length, thumbs: a.paths.slice(0, 3).map((p) => signed[p]).filter(Boolean), posted: !!posted[`bp:${a.key}`] })) };
 }
 /** Prix conseillé à partir du prix d'achat (« 7,90 € ») : environ 2,5 fois, arrondi à l'euro, 5 € minimum. Modifiable. */
@@ -1277,7 +1281,8 @@ async function listingFromBarapics({ key, price }) {
       brand: f.brand && !/^sans marque|no brand/i.test(f.brand) ? f.brand : null, condition: null, photos: f.photos.slice(0, 10), from: "barapics",
     };
   }
-  const a = ((await chrome.storage.local.get("ae_bp_articles")).ae_bp_articles?.list || []).find((x) => x.key === key);
+  const st = await chrome.storage.local.get(["ae_bp_articles", "ae_bp_gen"]);
+  const a = [...(st.ae_bp_articles?.list || []), ...(st.ae_bp_gen?.list || [])].find((x) => x.key === key && x.paths);
   if (!a) throw err("Article Barapics introuvable : rouvre la liste dans AliEdge.");
   const signed = await sb.signUrls("photos", a.paths, 24 * 3600);
   const photos = a.paths.map((p) => signed[p]).filter(Boolean);
@@ -1856,6 +1861,15 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   try { origin = new URL(sender.url || sender.origin || "").hostname; } catch { /* inconnu */ }
   if (!/^(www\.)?barapics\.com$/.test(origin)) return false;
   if (msg?.type === "barapics:ping") { sendResponse({ ok: true, version: chrome.runtime.getManifest().version }); return false; }
+  // Galerie Barapics : « Publier sur Leboncoin » sur un article (ses photos Barapics, le prix tapé par le membre).
+  if (msg?.type === "barapics:lbcQueue") {
+    (async () => {
+      if (aeDisabled) throw err("AliEdge est désactivé dans l'extension (Réglages).");
+      await bpArticles({ source: "barapics" });
+      return handlers["lbc:queueBarapics"]({ items: msg.items });
+    })().then((data) => sendResponse({ ok: true, data })).catch((e) => sendResponse({ ok: false, error: e?.message || "Action impossible." }));
+    return true;
+  }
   if (msg?.type === "barapics:readProduct") {
     readProductForBarapics(msg.url)
       .then((data) => sendResponse({ ok: true, data }))

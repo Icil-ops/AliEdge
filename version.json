@@ -1,7 +1,7 @@
 {
-  "version": "3.8.23",
-  "notes": "Leboncoin : annonce classée « Postés » dès « Publier » / « Déposer sans booster », la suivante s'ouvre après la confirmation ; listes obligatoires (« Produit », « Type ») choisies d'après le titre ; photo mosaïque (4 en 1) de Vinpic écartée ; page de validation finale jamais cliquée à ta place.",
+  "version": "3.8.24",
+  "notes": "Leboncoin : bouton « Publier sur Leboncoin » directement dans ta galerie Barapics (tu tapes le prix, AliEdge remplit Leboncoin).",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-01",
+  "releaseDate": "2026-12-02",
   "minVersion": "3.0.0"
 }
