@@ -1,6 +1,6 @@
 {
-  "version": "3.8.25",
-  "notes": "Leboncoin : bouton « Publier sur Leboncoin » dans ta galerie Barapics ; photos réessayées si l'ajout échoue, étape des photos jamais passée sans photo ; le panneau AliEdge ne se ferme plus en fermant la fenêtre de fichiers.",
+  "version": "3.8.26",
+  "notes": "Leboncoin : sur l'aperçu final, le bouton à cliquer est mis en évidence (puis « Déposer sans booster ») : il ne reste que tes deux clics de validation.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-02",
   "minVersion": "3.0.0"

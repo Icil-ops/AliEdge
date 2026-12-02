@@ -627,8 +627,18 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (pending) { contAt = 0; return; }
         const btn = [...document.querySelectorAll('button, [role="button"]')].find((b) => isVis(b) && !b.disabled && !panel.contains(b) && /^(continuer|suivant)$/i.test((b.textContent || "").replace(/\s+/g, " ").trim()));
         if (!btn) return;
-        // Dernière page (« En cliquant sur Continuer, je confirme l'exactitude… ») : c'est ta validation, on ne clique pas.
-        if (/je confirme l.exactitude/i.test(document.body?.innerText || "")) return;
+        // Dernière page (aperçu, « En cliquant sur Continuer, je confirme l'exactitude… ») : c'est ta validation, on ne
+        // clique pas ; on amène le bouton sous tes yeux et on le met en évidence, il ne reste qu'un clic.
+        if (/je confirme l.exactitude|dernier aper[cç]u avant de publier/i.test(document.body?.innerText || "")) {
+          if (btn.dataset.aeHint !== "1") {
+            btn.dataset.aeHint = "1";
+            btn.style.outline = "3px solid #7c5cff"; btn.style.outlineOffset = "3px"; btn.style.boxShadow = "0 0 0 8px rgba(124,92,255,.25)";
+            setTimeout(() => btn.scrollIntoView({ behavior: "smooth", block: "center" }), 400);
+            const m = panel.querySelector("[data-fillmsg]");
+            if (m) m.textContent = `Tout est rempli. Dernière vérification : clique sur « ${(btn.textContent || "Continuer").trim()} » (en surbrillance), puis sur « Déposer sans booster ». Ces deux clics restent les tiens : AliEdge ne publie jamais à ta place.`;
+          }
+          return;
+        }
         const stepKey = `${location.pathname}|${pnorm(document.querySelector("h1, h2")?.textContent || "").slice(0, 60)}`;
         if (stepsClicked.has(stepKey)) return;
         const missing = [...document.querySelectorAll("label, p, span")].filter((h) => h.children.length <= 1 && isVis(h) && /\*\s*$/.test(h.textContent || "") && pnorm(h.textContent).length < 40).some((h) => {
@@ -759,6 +769,9 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (!at && /boostez votre annonce/i.test(document.body?.innerText || "") && document.getElementById("aliedge-lbc-deposit")) {
       at = Date.now();
       try { sessionStorage.setItem("ae_lbc_pub", String(at)); } catch { /* rien */ }
+      // Options payantes jamais cochées : on montre le bouton gratuit « Déposer sans booster mon annonce ».
+      const free = [...document.querySelectorAll('button, a, [role="button"]')].find((b) => /d[ée]poser sans booster/i.test(b.textContent || ""));
+      if (free) { free.style.outline = "3px solid #7c5cff"; free.style.outlineOffset = "3px"; free.scrollIntoView({ behavior: "smooth", block: "center" }); }
     }
     if (!at || pubShown) return;
     if (Date.now() - at > 15 * 60_000) { try { sessionStorage.removeItem("ae_lbc_pub"); } catch { /* rien */ } return; }
