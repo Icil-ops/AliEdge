@@ -801,6 +801,7 @@ async function viewLeboncoin() {
     <section class="card pad stack">
       <h2 style="margin:0">${vinpic ? "Tes fiches Vinpic, en ligne sur Leboncoin" : "Tes photos Barapics, en ligne sur Leboncoin"}</h2>
       <p class="small muted" style="margin:0">Coche tes articles et indique ton prix. AliEdge ${vinpic ? "reprend le texte de la fiche" : "rédige l'annonce"}, ouvre Leboncoin et remplit tout, photos comprises. Tu relis et tu cliques sur « Publier » : l'annonce suivante s'ouvre toute seule, déjà prête.</p>
+      <label class="row wrap small" style="gap:8px;align-items:center;margin:0"><span><b>Ville des annonces</b></span><input class="input" style="max-width:220px" type="text" data-set="lbcCity" value="${esc(state.settings?.lbcCity ?? "Paris")}" placeholder="Paris" maxlength="80" aria-label="Ville des annonces Leboncoin"><span class="muted">mise à l'étape « Localisation » de Leboncoin</span></label>
       ${lbcOn ? "" : `<div class="notice info row between wrap"><span><b>Active Leboncoin d'abord.</b> AliEdge a besoin d'accéder à leboncoin.fr pour remplir l'annonce.</span><button class="btn primary small" type="button" id="bplbcon">Activer Leboncoin</button></div>`}
     </section>`;
   if (!ok) return `<div class="stack">${head}<div class="notice">${esc(res?.error || "Indisponible pour le moment.")}</div></div>`;
@@ -832,6 +833,8 @@ function bpRows(list, from) {
     </label>`; }).join("");
 }
 function bindLeboncoin() {
+  const cityIn = document.querySelector('#view [data-set="lbcCity"], [data-set="lbcCity"]');
+  if (cityIn) cityIn.addEventListener("change", () => saveSettings({ lbcCity: cityIn.value.replace(/\s+/g, " ").trim() }).then(() => toast(cityIn.value.trim() ? `Ville des annonces : ${cityIn.value.trim()}` : "Ville retirée : Leboncoin garde celle de ton compte")));
   const list = state.bp?.list || [];
   const picked = () => [...document.querySelectorAll("[data-bp]")].filter((c) => c.checked && !list[Number(c.dataset.bp)]?.posted).map((c) => ({ a: list[Number(c.dataset.bp)], price: Number(document.querySelector(`[data-bpprice="${c.dataset.bp}"]`)?.value) || 0 }));
   const update = () => {
@@ -2221,6 +2224,7 @@ function viewCompte(params) {
           <button class="btn small" type="button" id="lbcrepliessave">Enregistrer les réponses</button>
         </div>
       </details>
+      <label class="field" style="margin-top:6px"><span><b>Ville des annonces Leboncoin</b> <span class="small muted">· AliEdge la met à l'étape « Localisation » quand tu reposts une annonce. Par défaut : Paris.</span></span><input class="input" type="text" data-set="lbcCity" value="${esc(s.lbcCity ?? "Paris")}" placeholder="Ex : Paris, Lyon, Marseille…" maxlength="80"></label>
       <label class="field" style="margin-top:6px"><span><b>Adresse pour reposter</b> <span class="small muted">· demandée par certains sites (Beebs…) pour calculer la distance avec les acheteurs. AliEdge la remplit pour toi ; elle reste dans ce navigateur.</span></span><input class="input" type="text" data-set="sellAddress" value="${esc(s.sellAddress || "")}" placeholder="Ex : 12 rue de la République, 30000 Nîmes" autocomplete="street-address" maxlength="200"></label>
       <label class="switch"><span><b>Bouton sur les fiches produit</b><br><span class="small muted">Affiche « Analyser sur Vinted » sur AliExpress, Temu et Shein.</span></span><input type="checkbox" data-set="showPill" ${s.showPill ? "checked" : ""}></label>
       </div>

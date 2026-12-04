@@ -2075,6 +2075,7 @@ const handlers = {
   "lbc:open": async ({ listing }) => lbcOpen(listing),
   // « Reposter partout » : Beebs, Opla et Leboncoin s'ouvrent chacun avec l'annonce (site pas encore activé : le panneau le propose).
   // Adresse pour les sites qui la demandent (Beebs…) : saisie par le membre dans Compte, gardée dans ce navigateur.
+  "settings:lbcCity": async () => String((await getSettings()).lbcCity || "").trim().slice(0, 80) || null,
   "settings:sellAddress": async () => String((await getSettings()).sellAddress || "").slice(0, 200) || null,
   // Publication automatique (Beebs, Opla seulement, à cocher dans Compte) : AliEdge clique sur « Publier » quand tout est rempli.
   "settings:autoPublish": async ({ ch }) => ["beebs", "opla"].includes(ch) && (await getSettings())[`autoPublish_${ch}`] === true,
@@ -2333,7 +2334,7 @@ async function pendingSalesWithSupplier(market) {
 const WH_ORIGINS = ["https://ivanbara.com", "https://www.ivanbara.com"];
 // Page web AliEdge (ivanbara.com/aliedge/app) : publier sur Leboncoin depuis le site. La page affiche la liste et le prix ;
 // l'extension garde la session, rédige l'annonce et remplit Leboncoin (la page n'obtient que la liste des articles).
-const LBCWEB_TYPES = { "lbcweb:ping": 1, "lbcweb:articles": 1, "lbcweb:queue": 1, "lbcweb:openApp": 1 };
+const LBCWEB_TYPES = { "lbcweb:ping": 1, "lbcweb:articles": 1, "lbcweb:queue": 1, "lbcweb:openApp": 1, "lbcweb:city": 1 };
 chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   let u = null;
   try { u = new URL(sender.url || ""); } catch { return false; }
@@ -2342,7 +2343,12 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     if (aeDisabled) throw Object.assign(new Error("AliEdge est désactivé dans l'extension (Réglages)."), { code: "disabled" });
     if (msg.type === "lbcweb:ping") {
       const m = await me().catch(() => null);
-      return { version: chrome.runtime.getManifest().version, email: m && !m.anonymous ? m.email || null : null, signedIn: !!(m && !m.anonymous), lbc: await syncLbcScript().catch(() => false) };
+      return { city: String((await getSettings()).lbcCity || ""), version: chrome.runtime.getManifest().version, email: m && !m.anonymous ? m.email || null : null, signedIn: !!(m && !m.anonymous), lbc: await syncLbcScript().catch(() => false) };
+    }
+    // Ville des annonces Leboncoin : lue (city absent) ou enregistrée depuis la page web, la même que dans Réglages.
+    if (msg.type === "lbcweb:city") {
+      if (typeof msg.city === "string") await setSettings({ lbcCity: msg.city.replace(/\s+/g, " ").trim().slice(0, 80) });
+      return { city: String((await getSettings()).lbcCity || "") };
     }
     if (msg.type === "lbcweb:openApp") { await chrome.tabs.create({ url: chrome.runtime.getURL("app/app.html#/leboncoin") }); return {}; }
     if (msg.type === "lbcweb:articles") return bpArticles({ cursor: Math.max(0, Number(msg.cursor) || 0) });
@@ -2371,7 +2377,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (aeDisabled && !["ae:state", "ae:setDisabled", "settings:get", "auth:state", "update:state"].includes(msg.type)) { sendResponse({ ok: false, error: "AliEdge est désactivé (Réglages).", code: "disabled" }); return false; }
   // Les pages web ne peuvent appeler que les messages prévus pour les scripts de contenu.
   const fromContent = sender.tab && !sender.url?.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-  if (fromContent && !["vinted:self", "vinted:selfDiag", "lbc:fillDiag", "lbc:markCurrent", "compare:session", "compare:cards", "compare:end", "capture:done", "coupons:list", "coupons:add", "coupons:vote", "open:panel", "vinted:item", "vinted:member", "vinted:cards", "lbc:cards", "lbc:profile", "lbc:trackedIds", "lbc:track", "lbc:untrack", "catalog:autoSeen", "lbc:link", "lbc:listing", "lbc:itemInfo", "lbc:badges", "lbc:bestTimes", "lbc:replies", "lbc:offer", "lbc:saveListing", "lbc:open", "lbc:next", "lbc:stopQueue", "lbc:clearListing", "vinted:postedIds", "vinted:ownItems", "photos:get", "xpost:all", "settings:sellAddress", "settings:autoPublish", "vinted:isOwn", "suggest:get", "suggest:vote", "settings:pill", "tracker:add", "competitor:ids", "competitor:sellerOf", "competitor:remove", "open:barapics", "product:changed", "aff:open", ...TOUR_CONTENT_TYPES, ...CHANNEL_CONTENT_TYPES].includes(msg.type)) return false;
+  if (fromContent && !["vinted:self", "vinted:selfDiag", "lbc:fillDiag", "lbc:markCurrent", "compare:session", "compare:cards", "compare:end", "capture:done", "coupons:list", "coupons:add", "coupons:vote", "open:panel", "vinted:item", "vinted:member", "vinted:cards", "lbc:cards", "lbc:profile", "lbc:trackedIds", "lbc:track", "lbc:untrack", "catalog:autoSeen", "lbc:link", "lbc:listing", "lbc:itemInfo", "lbc:badges", "lbc:bestTimes", "lbc:replies", "lbc:offer", "lbc:saveListing", "lbc:open", "lbc:next", "lbc:stopQueue", "lbc:clearListing", "vinted:postedIds", "vinted:ownItems", "photos:get", "xpost:all", "settings:sellAddress", "settings:lbcCity", "settings:autoPublish", "vinted:isOwn", "suggest:get", "suggest:vote", "settings:pill", "tracker:add", "competitor:ids", "competitor:sellerOf", "competitor:remove", "open:barapics", "product:changed", "aff:open", ...TOUR_CONTENT_TYPES, ...CHANNEL_CONTENT_TYPES].includes(msg.type)) return false;
   Promise.resolve(h(msg, sender))
     .then((data) => sendResponse({ ok: true, data }))
     .catch((e) => {

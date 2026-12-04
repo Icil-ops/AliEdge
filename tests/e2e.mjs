@@ -267,6 +267,11 @@ await ctx.route("**/*", async (route) => {
       <div><p>Couleur</p><button type="button" id="b-couleur" onclick="document.getElementById('l-couleur').hidden=false">Choisissez</button><ul id="l-couleur" hidden><li onclick="document.getElementById('b-couleur').textContent='Noir';this.parentNode.hidden=true">Noir</li><li onclick="document.getElementById('b-couleur').textContent='Rouge';this.parentNode.hidden=true">Rouge</li></ul></div>
       <div><p>État</p><button type="button" id="b-etat" onclick="document.getElementById('l-etat').hidden=false">Choisissez</button><ul id="l-etat" role="listbox" hidden>${[["État neuf", "Jamais utilisé, avec étiquettes"], ["Très bon état", "Peu utilisé"], ["Bon état", "Quelques traces"]].map(([t, d]) => `<li role="option" onclick="document.getElementById('b-etat').textContent='${t}';this.parentNode.hidden=true"><span>${t}</span><span>${d}</span></li>`).join("")}</ul></div>
       <button type="button" onclick="location.href='/deposer-une-annonce/fin'">Continuer</button></main>`);
+    if (url.pathname === "/deposer-une-annonce/localisation") return html(`<main><h2>Localisation</h2><p>Où se trouve votre bien ?</p><div><label for="loc">Adresse *</label><input id="loc" type="text" placeholder="Ville ou code postal" value="Nîmes 30000"></div><ul id="sug"></ul><button type="button" id="contloc">Continuer</button></main><script>
+      const sug = document.getElementById("sug");
+      document.getElementById("loc").addEventListener("input", (e) => { const v = e.target.value.toLowerCase(); sug.innerHTML = v.length > 2 ? ["Paris 15e Arrondissement 75015", "Paris 75000", "Parisot 81310"].filter((c) => c.toLowerCase().startsWith(v)).map((c) => '<li role="option">' + c + '</li>').join("") : ""; });
+      sug.addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; document.getElementById("loc").value = li.textContent; document.body.dataset.picked = li.textContent; sug.innerHTML = ""; });
+    </script>`);
     if (url.pathname === "/deposer-une-annonce/confirmation") return html(`<main><h2>Votre annonce sera en ligne dans quelques secondes</h2><button type="button">Déposer une nouvelle annonce</button></main>`);
     if (url.pathname === "/deposer-une-annonce/fin") return html(`<main><h2>Description et prix</h2><label>Description de l'annonce * <textarea name="body">Texte rédigé par IA</textarea></label><label>Prix de vente souhaité * <input name="price" value="55"></label><p>En cliquant sur "Continuer", je confirme l'exactitude des informations.</p><button type="button" id="pub" onclick="this.dataset.clicked=1">Publier</button><button type="button" id="cont" onclick="this.dataset.clicked=1">Continuer</button></main><script>setTimeout(() => { const t = document.querySelector('[name=body]'); t.value = 'Texte rédigé par IA (bis)'; }, 2500)</script>`);
     if (url.pathname.startsWith("/deposer-une-annonce")) return html(`<main><h1>Déposer une annonce</h1><label>Titre <input name="subject"></label><label>Description <textarea name="body"></textarea></label><label>Prix <input name="price"></label><button type="button" onclick="document.querySelector('main').innerHTML='<h1>Merci !</h1><p>Votre annonce est en cours de validation.</p>'">Publier</button></main>`);
@@ -1173,6 +1178,19 @@ async function extTab(before, flowUrl, finalRe) {
   await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
   await dep?.close();
   await bp.close();
+}
+
+// Étape « Localisation » : la ville des Réglages (Paris par défaut) remplace celle du compte Leboncoin.
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Lampe test", description: "x", price: 12, photos: [], from: "barapics", bpKey: "vp:9", at: Date.now() } }));
+  const loc = await ctx.newPage();
+  await loc.goto("https://www.leboncoin.fr/deposer-une-annonce/localisation");
+  await loc.waitForTimeout(6000);
+  const r = await loc.evaluate(() => ({ v: document.getElementById("loc").value, picked: document.body.dataset.picked || "" }));
+  check("Leboncoin, Localisation : ville par défaut Paris choisie (suggestion « Paris 75000 », pas l'arrondissement)", r.picked === "Paris 75000", JSON.stringify(r));
+  await loc.close(); await sw.close();
 }
 
 // Étape « Dites-nous en plus » : état choisi (liste rendue d'avance, libellés avec explication), couleur tirée du titre,

@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS = {
   showPill: true,            // bouton flottant sur les fiches produit
   autoSupplier: true,
   sellAddress: "",
+  lbcCity: "Paris",          // ville des annonces déposées sur Leboncoin avec AliEdge (réglable dans Réglages et sur la page web)
   affiliateLinks: true,      // liens partenaires AliExpress/Temu/Shein au clic sur un lien fournisseur dans AliEdge (même prix, désactivable)
   depop: true,               // Depop activé (si l'accès à depop.com est accordé)
   facebook: true,

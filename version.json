@@ -1,7 +1,7 @@
 {
-  "version": "3.8.27",
-  "notes": "Leboncoin : l'article passe en « Postés » dès ton clic de publication (tous les boutons de dépôt) ou à la confirmation de Leboncoin ; la page descend toute seule jusqu'au bouton final, mis en évidence.",
+  "version": "3.8.28",
+  "notes": "Leboncoin : choisis la ville de tes annonces (Paris par défaut) dans Réglages ou sur la page Leboncoin d'AliEdge ; elle est mise toute seule à l'étape « Localisation ».",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-02",
+  "releaseDate": "2026-12-04",
   "minVersion": "3.0.0"
 }

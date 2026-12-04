@@ -413,6 +413,31 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     const alias = { "bordeaux": ["bordeaux", "rouge"], "kaki": ["kaki", "vert"], "creme": ["creme", "beige", "blanc"], "camel": ["camel", "marron"], "corail": ["corail", "orange"], "turquoise": ["turquoise", "bleu"], "marine": ["bleu marine", "bleu"], "bleu marine": ["bleu marine", "bleu"], "argente": ["argente", "argent", "gris"], "dore": ["dore", "or", "jaune"], "lila": ["lila", "violet"], "menthe": ["menthe", "vert"], "moutarde": ["moutarde", "jaune"], "abricot": ["abricot", "orange"], "kaki fonce": ["kaki", "vert"] };
     return [...(list.length > 1 ? ["multicolore"] : []), ...(alias[list[0]] || [list[0]])];
   }
+  /** Étape « Localisation » de Leboncoin : la ville choisie dans AliEdge (Paris par défaut) remplace celle du compte.
+   *  Renvoie "ok" (ville en place), "retry" (suggestion pas trouvée), "busy" (en cours) ou "" (pas sur cette étape). */
+  const CITY_FIELD = /adresse|address|ville|city|localisation|location|code postal|zipcode|postal/i;
+  async function fillCity(city) {
+    const want = pnorm(city);
+    if (!want) return "";
+    if (!/localisation|o[uù] se (trouve|situe)|votre adresse|adresse de l.annonce|ville ou code postal/i.test(document.body?.innerText || "")) return "";
+    const el = [...document.querySelectorAll('input[type="text"], input[type="search"], input:not([type])')].find((i) => isVis(i) && !i.closest("#aliedge-lbc-deposit") && CITY_FIELD.test(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute("aria-label") || ""} ${i.closest("label, [role=group], fieldset, div")?.querySelector("label")?.textContent || ""}`));
+    if (!el) return "";
+    // Déjà la bonne ville (champ ou ligne choisie affichée à côté) : rien à faire.
+    const shown = pnorm(`${el.value} ${el.closest("fieldset, form, main")?.querySelector('[aria-selected="true"], [data-selected="true"]')?.textContent || ""}`);
+    if (shown && new RegExp(`(^|\\s)${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$|\\d)`).test(shown)) return "ok";
+    el.focus();
+    setValue(el, "");
+    setValue(el, city);
+    el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: city.slice(-1) }));
+    await psleep(1500);
+    // Suggestion : la plus courte qui commence par la ville (« Paris » plutôt que « Paris 15e Arrondissement »).
+    const sug = [...document.querySelectorAll('[role="option"], li, button')].filter((x) => isVis(x) && !x.closest("#aliedge-lbc-deposit") && (x.textContent || "").length < 90 && pnorm(x.textContent).startsWith(want))
+      .sort((a, b) => (a.textContent || "").length - (b.textContent || "").length)[0];
+    if (!sug) return "retry";
+    press(sug);
+    await psleep(500);
+    return "ok";
+  }
   /** Adresse (Beebs…) : celle enregistrée dans AliEdge (Compte), puis la première suggestion du site. */
   async function fillAddress(addr) {
     if (!addr) return false;
@@ -527,8 +552,11 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       let photosDone = doneSet.has("photos"), photosBusy = false, catDone = doneSet.has("cat");
       // Listes de choix (état, couleur, matière, marque) : jusqu'à 3 essais chacune, Leboncoin met parfois du temps
       // à ouvrir sa liste. Une valeur déjà choisie par le membre n'est jamais remplacée.
-      const tries = { etat: 0, couleur: 0, matiere: 0, marque: 0 }, done = new Set(), reqTries = {};
+      const tries = { etat: 0, couleur: 0, matiere: 0, marque: 0, ville: 0 }, done = new Set(), reqTries = {};
       const picked = [];
+      // Ville choisie dans AliEdge (Réglages, ou page web « Leboncoin ») : mise à l'étape « Localisation ».
+      let city = null, cityTries = 0, cityDone = doneSet.has("ville");
+      send({ type: "settings:lbcCity" }).then((r) => { city = (r?.ok && r.data) || ""; }).catch(() => { city = ""; });
       const note = (what) => { picked.push(what); const m = panel.querySelector("[data-fillmsg]"); if (m) m.textContent = `Choisi automatiquement : ${picked.join(", ")}. Relis tout avant de publier : c'est toi qui publies l'annonce.`; };
       const emptyChoice = (re) => {
         const trig = rowTrigger(re);
@@ -571,6 +599,12 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           } else if (!f.user && Date.now() < f.until && pnorm(el.value) !== pnorm(vals[k])) setValue(el, vals[k]);
         }
         if (!catDone && pickSuggestedCategory(l)) { catDone = true; mark("cat"); }
+        if (city && !cityDone && cityTries < 3) {
+          const r = await fillCity(city);
+          if (r === "ok") { cityDone = true; done.add("ville"); mark("ville"); note(`ville (${city})`); }
+          else if (r === "retry") { cityTries++; tries.ville = cityTries >= 3 ? 3 : cityTries; if (cityTries >= 3) send({ type: "lbc:fillDiag", info: `ville ${city} · aucune suggestion choisie · vu ${leaves().filter((x) => /\d{5}/.test(x.textContent || "")).slice(0, 6).map((x) => (x.textContent || "").trim().slice(0, 40)).join(" | ")}` }).catch(() => {}); }
+          else if (r === "busy") tries.ville = Math.max(1, cityTries);
+        }
         // Étape « Dites-nous en plus » : état (obligatoire) puis marque (ignorée si Leboncoin ne la connaît pas).
         // État (libellés Leboncoin parfois suivis d'une explication : « État neuf · Jamais utilisé… »), puis couleur si elle
         // est vide (celle de l'annonce, sinon une couleur citée dans le titre). La marque n'est remplie que pour un repost
