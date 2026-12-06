@@ -192,6 +192,16 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       return Math.min(vTop, vBot, hLeft, hRight) > 2.8;
     } catch { return false; }
   }
+  // Photos déjà dans l'annonce : aperçus locaux (blob/data) ou vignettes hébergées par Leboncoin (repère « Couverture »).
+  function adPhotoCount() {
+    const local = document.querySelectorAll('img[src^="blob:"], img[src^="data:image"]').length;
+    if (local) return local;
+    const cover = [...document.querySelectorAll("span, div, p")].find((e) => e.children.length === 0 && /^couverture$/i.test((e.textContent || "").trim()) && e.offsetParent !== null);
+    if (!cover) return 0;
+    let box = cover.parentElement;
+    for (let i = 0; i < 6 && box && box.querySelectorAll("img").length < 2; i++) box = box.parentElement;
+    return box ? Math.max(1, box.querySelectorAll("img").length) : 1;
+  }
   async function addPhotos(urls, { dropCollage = false } = {}) {
     if (!urls?.length) return 0;
     const input = [...document.querySelectorAll('input[type="file"]')].find((i) => !i.disabled && /image|jpe?g|png|webp|^$/i.test(i.accept || ""));
@@ -230,12 +240,14 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
     el.click();
   }
-  const HEADS = /^(titre|description|prix|marque|adresse|taille|etat|categorie|couleur|matiere|type de vetement|format du colis)\b/;
+  const HEADS = /^(titre|description|prix|marque|adresse|taille|etat|categorie|couleur|matiere|type de vetement|format du colis|produit|univers|type|ages?)s?\b/;
   function rowTrigger(re) {
     for (const h of document.querySelectorAll("label, p, span, div, h2, h3, h4, legend, dt")) {
       if (h.children.length > 2 || !isVis(h)) continue;
       const t = pnorm(h.textContent);
       if (!t || t.length > 40 || !re.test(t)) continue;
+      // Un bloc qui contient déjà la liste (« État * Choisissez ») n'est pas un libellé : on remonterait trop haut.
+      if (h.querySelector('[role="combobox"], [aria-haspopup], button, [role="button"], input, select')) continue;
       let row = h.parentElement;
       for (let d = 0; row && d < 4; d++, row = row.parentElement) {
         // Le bloc de CE champ seulement (un seul titre de champ dedans).
@@ -245,6 +257,26 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (trig) return trig;
         if (/s[ée]lectionner|choisi(r|ssez)/i.test(row.textContent || "") && (row.textContent || "").length < 200 && d > 0) return row;
       }
+    }
+    return labelOrderTrigger(re);
+  }
+  // Repli : chaque liste du formulaire et le texte qui la précède dans la page (« État * » juste au-dessus de « Choisissez »),
+  // quelle que soit l'imbrication des blocs de Leboncoin.
+  function labelOrderTrigger(re) {
+    const trigs = [...document.querySelectorAll('[role="combobox"], [aria-haspopup], select, button, [role="button"]')]
+      .filter((t) => isVis(t) && !t.closest("#aliedge-lbc-deposit, #aliedge-beebs-sell") && pnorm(t.textContent || t.value || "").length < 60);
+    for (const t of trigs) {
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      w.currentNode = t;
+      let label = "", n = 0;
+      while (n++ < 25 && w.previousNode()) {
+        if (t.contains(w.currentNode)) continue;
+        const txt = pnorm(w.currentNode.textContent);
+        if (!txt || txt === "*" || /^(choisi(r|ssez)|s.lectionne[rz]?)/.test(txt)) continue;
+        if (!w.currentNode.parentElement || !isVis(w.currentNode.parentElement)) continue;
+        label = txt; break;
+      }
+      if (label && label.length < 40 && re.test(label.replace(/\s*\*$/, ""))) return t;
     }
     return null;
   }
@@ -421,7 +453,12 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (!want) return "";
     if (!/localisation|o[uù] se (trouve|situe)|votre adresse|adresse de l.annonce|ville ou code postal/i.test(document.body?.innerText || "")) return "";
     const el = [...document.querySelectorAll('input[type="text"], input[type="search"], input:not([type])')].find((i) => isVis(i) && !i.closest("#aliedge-lbc-deposit") && CITY_FIELD.test(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute("aria-label") || ""} ${i.closest("label, [role=group], fieldset, div")?.querySelector("label")?.textContent || ""}`));
-    if (!el) return "";
+    if (!el) {
+      // Adresse du compte affichée en texte (« Nîmes 30000 » + « Modifier ») : on ouvre la modification, essai suivant.
+      const mod = [...document.querySelectorAll('button, a, [role="button"]')].find((b) => isVis(b) && !b.closest("#aliedge-lbc-deposit") && /^(modifier|changer)( l.adresse| la localisation)?$/i.test((b.textContent || "").trim()) && /\d{5}/.test(b.closest("section, fieldset, form, div")?.textContent || ""));
+      if (mod && !pnorm(mod.closest("section, fieldset, form, div")?.textContent || "").includes(want)) { press(mod); return "busy"; }
+      return "";
+    }
     // Déjà la bonne ville (champ ou ligne choisie affichée à côté) : rien à faire.
     const shown = pnorm(`${el.value} ${el.closest("fieldset, form, main")?.querySelector('[aria-selected="true"], [data-selected="true"]')?.textContent || ""}`);
     if (shown && new RegExp(`(^|\\s)${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$|\\d)`).test(shown)) return "ok";
@@ -603,7 +640,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           const r = await fillCity(city);
           if (r === "ok") { cityDone = true; done.add("ville"); mark("ville"); note(`ville (${city})`); }
           else if (r === "retry") { cityTries++; tries.ville = cityTries >= 3 ? 3 : cityTries; if (cityTries >= 3) send({ type: "lbc:fillDiag", info: `ville ${city} · aucune suggestion choisie · vu ${leaves().filter((x) => /\d{5}/.test(x.textContent || "")).slice(0, 6).map((x) => (x.textContent || "").trim().slice(0, 40)).join(" | ")}` }).catch(() => {}); }
-          else if (r === "busy") tries.ville = Math.max(1, cityTries);
+          else if (r === "busy") { cityTries++; tries.ville = Math.max(1, Math.min(cityTries, 2)); }
         }
         // Étape « Dites-nous en plus » : état (obligatoire) puis marque (ignorée si Leboncoin ne la connaît pas).
         // État (libellés Leboncoin parfois suivis d'une explication : « État neuf · Jamais utilisé… »), puis couleur si elle
@@ -629,17 +666,20 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         }
         // Photos : une seule fois par annonce, même si l'aide est relancée par une nouvelle étape (verrou posé AVANT
         // le téléchargement, qui prend quelques secondes) ; jamais si des photos sont déjà dans l'annonce ou une fois publiée.
-        if (!photosDone && !photosBusy && !published && (l.photos || []).length && (document.querySelector('input[type="file"]') || /d[ée]posez jusqu|importer|ajouter des photos/i.test(document.body.innerText || ""))) {
+        if (!photosDone && !photosBusy && !published && (l.photos || []).length && /d[ée]posez jusqu|cliquez et d[ée]posez|importer|ajoute[rz]? des photos/i.test(document.body.innerText || "")) {
+          // Déjà fait pour cette annonce (même si Leboncoin garde un champ fichier caché sur les étapes suivantes) : jamais deux fois.
+          try { if (sessionStorage.getItem(`${key}_photos_done`)) { photosDone = true; mark("photos"); return; } } catch { /* rien */ }
           let lock = 0;
           try { lock = Number(sessionStorage.getItem(`${key}_photos_lock`) || 0); } catch { /* rien */ }
-          if (Date.now() - lock < 120_000 || document.querySelector('img[src^="blob:"]')) { photosDone = true; mark("photos"); return; }
+          if (Date.now() - lock < 120_000 || adPhotoCount()) { photosDone = true; mark("photos"); try { if (adPhotoCount()) sessionStorage.setItem(`${key}_photos_done`, "1"); } catch { /* rien */ } return; }
           try { sessionStorage.setItem(`${key}_photos_lock`, String(Date.now())); } catch { /* rien */ }
           photosBusy = true;
           let n = 0;
           try { n = await addPhotos(l.photos, { dropCollage: l.from === "barapics" }); } catch { n = 0; }
           photosBusy = false;
           const msg = panel.querySelector("[data-fillmsg]");
-          if (n) { photosDone = true; mark("photos"); if (msg) msg.textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`; }
+          if (!n && adPhotoCount()) n = adPhotoCount(); // ajoutées malgré tout (Leboncoin les a déjà mises en ligne)
+          if (n) { photosDone = true; mark("photos"); try { sessionStorage.setItem(`${key}_photos_done`, "1"); } catch { /* rien */ } if (msg) msg.textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`; }
           else {
             // Échec (photos pas encore téléchargées, zone pas prête) : on réessaie, 3 fois au plus, et on le dit.
             photoFails += 1;
@@ -656,7 +696,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       const autoContinue = () => {
         if (published || photosBusy) return;
         // Étape des photos : on ne passe pas tant qu'aucune photo n'est dans l'annonce.
-        if ((l.photos || []).length && /d[ée]posez jusqu|cliquez et d[ée]posez/i.test(document.body?.innerText || "") && !document.querySelector('img[src^="blob:"], img[src*="leboncoin"][src*="ad-"]')) return;
+        if ((l.photos || []).length && /d[ée]posez jusqu|cliquez et d[ée]posez/i.test(document.body?.innerText || "") && !adPhotoCount()) return;
         const pending = Object.keys(tries).some((k) => !done.has(k) && tries[k] > 0 && tries[k] < 3);
         if (pending) { contAt = 0; return; }
         const btn = [...document.querySelectorAll('button, [role="button"]')].find((b) => isVis(b) && !b.disabled && !panel.contains(b) && /^(continuer|suivant)$/i.test((b.textContent || "").replace(/\s+/g, " ").trim()));

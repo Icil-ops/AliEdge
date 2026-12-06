@@ -1,7 +1,7 @@
 {
-  "version": "3.8.28",
-  "notes": "Leboncoin : choisis la ville de tes annonces (Paris par défaut) dans Réglages ou sur la page Leboncoin d'AliEdge ; elle est mise toute seule à l'étape « Localisation ».",
+  "version": "3.8.29",
+  "notes": "Leboncoin : l'état est rempli quel que soit l'agencement de la page, « Continuer » attend les champs obligatoires et passe quand les photos sont déjà en ligne, la consigne de génération ne reste plus dans la description, les articles envoyés vers Leboncoin passent tout de suite dans « Postés ». Nouveau : publier la même sélection sur Facebook Marketplace (formulaire et ville remplis, tu publies).",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-04",
+  "releaseDate": "2026-12-06",
   "minVersion": "3.0.0"
 }

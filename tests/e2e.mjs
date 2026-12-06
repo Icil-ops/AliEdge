@@ -267,6 +267,13 @@ await ctx.route("**/*", async (route) => {
       <div><p>Couleur</p><button type="button" id="b-couleur" onclick="document.getElementById('l-couleur').hidden=false">Choisissez</button><ul id="l-couleur" hidden><li onclick="document.getElementById('b-couleur').textContent='Noir';this.parentNode.hidden=true">Noir</li><li onclick="document.getElementById('b-couleur').textContent='Rouge';this.parentNode.hidden=true">Rouge</li></ul></div>
       <div><p>État</p><button type="button" id="b-etat" onclick="document.getElementById('l-etat').hidden=false">Choisissez</button><ul id="l-etat" role="listbox" hidden>${[["État neuf", "Jamais utilisé, avec étiquettes"], ["Très bon état", "Peu utilisé"], ["Bon état", "Quelques traces"]].map(([t, d]) => `<li role="option" onclick="document.getElementById('b-etat').textContent='${t}';this.parentNode.hidden=true"><span>${t}</span><span>${d}</span></li>`).join("")}</ul></div>
       <button type="button" onclick="location.href='/deposer-une-annonce/fin'">Continuer</button></main>`);
+    // Mise en page imbriquée (libellé et liste dans des blocs frères éloignés, comme pour une imprimante) : « État * » obligatoire.
+    if (url.pathname === "/deposer-une-annonce/details2") return html(`<main><h2>Dites-nous en plus</h2>
+      <section><div class="r"><div><div><label>Produit<span>*</span></label></div></div><div><div><button type="button" role="combobox">Imprimante et scanner</button></div></div></div>
+      <div class="r"><div><div><label>Marques</label></div></div><div><div><button type="button" role="combobox">Choisissez</button></div></div></div>
+      <div class="r"><div><div><label>État<span>*</span></label></div></div><div><div><button type="button" role="combobox" id="b-etat2" onclick="document.getElementById('l-etat2').hidden=false">Choisissez</button></div></div></div></section>
+      <ul id="l-etat2" role="listbox" hidden>${["État neuf", "Très bon état", "Bon état"].map((t) => `<li role="option" onclick="document.getElementById('b-etat2').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul>
+      <a href="#">Guide des états</a><button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
     if (url.pathname === "/deposer-une-annonce/localisation") return html(`<main><h2>Localisation</h2><p>Où se trouve votre bien ?</p><div><label for="loc">Adresse *</label><input id="loc" type="text" placeholder="Ville ou code postal" value="Nîmes 30000"></div><ul id="sug"></ul><button type="button" id="contloc">Continuer</button></main><script>
       const sug = document.getElementById("sug");
       document.getElementById("loc").addEventListener("input", (e) => { const v = e.target.value.toLowerCase(); sug.innerHTML = v.length > 2 ? ["Paris 15e Arrondissement 75015", "Paris 75000", "Parisot 81310"].filter((c) => c.toLowerCase().startsWith(v)).map((c) => '<li role="option">' + c + '</li>').join("") : ""; });
@@ -1180,6 +1187,19 @@ async function extTab(before, flowUrl, finalRe) {
   await bp.close();
 }
 
+// Mise en page imbriquée : « État * » trouvé par le libellé qui précède la liste, et pas de « Continuer » tant qu'il est vide.
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Imprimante thermique portable", description: "Imprimante neuve.", price: 80, photos: [], from: "barapics", bpKey: "vp:7", at: Date.now() } }));
+  const pg = await ctx.newPage();
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/details2");
+  await pg.waitForTimeout(7000);
+  const r = await pg.evaluate(() => ({ etat: document.getElementById("b-etat2").textContent, cont: document.body.dataset.cont || "" }));
+  check("Leboncoin, mise en page imbriquée : « État * » rempli (État neuf)", /neuf/i.test(r.etat), JSON.stringify(r));
+  await pg.close(); await sw.close();
+}
+
 // Étape « Localisation » : la ville des Réglages (Paris par défaut) remplace celle du compte Leboncoin.
 {
   const sw = await ctx.newPage();
@@ -1229,6 +1249,9 @@ async function extTab(before, flowUrl, finalRe) {
 if (process.env.AE_SITE_APP) {
   rpc.aliedge_am_admin = false;
   rpc.aliedge_remote_config = {};
+  // Les tests précédents ont envoyé ces articles vers Leboncoin (donc « Postés ») : on repart d'une liste « À poster ».
+  lbcPosts.length = 0;
+  { const s0 = await ctx.newPage(); await s0.goto(app("/leboncoin")); await s0.evaluate(() => chrome.storage.local.remove(["ae_lbc_posted", "ae_bp_articles", "ae_bp_gen"])); await s0.close(); }
   const web = await ctx.newPage();
   await web.goto("https://ivanbara.com/aliedge/app#leboncoin");
   await web.evaluate((id) => { localStorage.setItem("ae_ext_id", id); localStorage.setItem("aliedge_web_session", JSON.stringify({ access_token: "jwt", refresh_token: "r", expires_at: Date.now() + 3600e3, email: "membre@example.com" })); }, extId);

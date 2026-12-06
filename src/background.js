@@ -1268,6 +1268,9 @@ function lbcText(desc) {
   return String(desc || "").split(/\r?\n/)
     .filter((l) => !/^\s*(#[\p{L}\p{N}_]+\s*)+$/u.test(l) && !/[àa] compl[ée]ter/i.test(l))
     .map((l) => l.replace(/(^|\s)#[\p{L}\p{N}_]+/gu, "").trimEnd())
+    // Consigne de génération restée dans le texte (« Remplace le sac de l'image par ce produit : … ») : retirée.
+    .map((l) => l.replace(/\b(remplace[rz]?|remplacez)\s+(le|la|les|l['’])\s?[^:\n]{0,80}?\s(par|avec)\s+(ce|cet|cette|le|la|les)\s+(produit|article|objet)s?\s*:\s*/giu, "")
+      .replace(/^(\P{L}*)(\p{Ll})/u, (m, a, b) => a + b.toUpperCase()))
     .join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
 }
 const cleanTitle = (t) => String(t || "").replace(/\s+/g, " ").replace(/^\d+\s*(pcs?|pi[eè]ces?)\s*/i, "").trim().slice(0, 70);
@@ -1570,15 +1573,27 @@ function channelHandlers(ch) {
       await chrome.storage.local.set({ [K.queue]: { ids: list, index: 0, market: mk } });
       return open(await listingFromVinted(list[0], mk));
     },
+    // Série d'articles Barapics / fiches Vinpic (page Leboncoin d'AliEdge → « Facebook Marketplace ») : même rédaction que Leboncoin.
+    [`${ch}:queueBarapics`]: async ({ items = [] }) => {
+      const list = (Array.isArray(items) ? items : []).map((i) => ({ key: String(i?.key || "").slice(0, 600), price: Math.max(0, Math.min(99999, Math.round(Number(i?.price) || 0))) })).filter((i) => i.key).slice(0, 100);
+      if (!list.length) throw err("Choisis au moins un article.");
+      if (list.some((i) => !i.price)) throw err("Indique le prix de chaque article choisi.");
+      const first = await listingFromBarapics(list[0]);
+      await chrome.storage.local.set({ [K.queue]: { items: list, index: 0 } });
+      return open({ ...first, price: list[0].price });
+    },
     [`${ch}:next`]: async ({ posted = true } = {}) => {
       const [q, cur] = [await get(K.queue), await get(K.listing)];
-      if (posted && cur?.vintedId) { const p = (await get(K.posted)) || {}; p[cur.vintedId] = Date.now(); await chrome.storage.local.set({ [K.posted]: p }); }
-      if (!q || q.index + 1 >= q.ids.length) { await chrome.storage.local.remove([K.queue, K.listing]); return { done: true }; }
+      const pk = cur?.vintedId || (cur?.bpKey ? `bp:${cur.bpKey}` : null);
+      if (posted && pk) { const p = (await get(K.posted)) || {}; p[pk] = Date.now(); await chrome.storage.local.set({ [K.posted]: p }); }
+      if (!q || q.index + 1 >= queueLen(q)) { await chrome.storage.local.remove([K.queue, K.listing]); return { done: true }; }
       q.index += 1;
       await chrome.storage.local.set({ [K.queue]: q });
-      await saveListing(await listingFromVinted(q.ids[q.index], q.market));
-      return { done: false, index: q.index, total: q.ids.length, sell: C.sell };
+      if (q.items) { const it = q.items[q.index]; await saveListing({ ...(await listingFromBarapics(it)), price: it.price }); }
+      else await saveListing(await listingFromVinted(q.ids[q.index], q.market));
+      return { done: false, index: q.index, total: queueLen(q), sell: C.sell };
     },
+    [`${ch}:postedKeys`]: async () => Object.keys((await get(K.posted)) || {}),
     [`${ch}:stopQueue`]: async () => { await chrome.storage.local.remove([K.queue, K.listing]); return {}; },
   };
 }
@@ -2135,6 +2150,8 @@ const handlers = {
     const first = await listingFromBarapics(list[0]);
     const q = { items: list, index: 0 };
     await chrome.storage.local.set({ ae_lbc_queue: q });
+    // Choisis et envoyés vers Leboncoin = classés « Postés » tout de suite (« ↩ » pour en remettre un dans « À poster »).
+    await Promise.all(list.map((it) => markLbcPosted(`bp:${it.key}`, { price: it.price, title: it.key === list[0].key ? first.title : null }))).catch(() => {});
     prefetchNext(q);
     return lbcOpen(first);
   },
@@ -2334,7 +2351,7 @@ async function pendingSalesWithSupplier(market) {
 const WH_ORIGINS = ["https://ivanbara.com", "https://www.ivanbara.com"];
 // Page web AliEdge (ivanbara.com/aliedge/app) : publier sur Leboncoin depuis le site. La page affiche la liste et le prix ;
 // l'extension garde la session, rédige l'annonce et remplit Leboncoin (la page n'obtient que la liste des articles).
-const LBCWEB_TYPES = { "lbcweb:ping": 1, "lbcweb:articles": 1, "lbcweb:queue": 1, "lbcweb:openApp": 1, "lbcweb:city": 1 };
+const LBCWEB_TYPES = { "lbcweb:ping": 1, "lbcweb:articles": 1, "lbcweb:queue": 1, "lbcweb:openApp": 1, "lbcweb:city": 1, "lbcweb:fbQueue": 1, "lbcweb:fbPosted": 1 };
 chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   let u = null;
   try { u = new URL(sender.url || ""); } catch { return false; }
@@ -2343,13 +2360,24 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     if (aeDisabled) throw Object.assign(new Error("AliEdge est désactivé dans l'extension (Réglages)."), { code: "disabled" });
     if (msg.type === "lbcweb:ping") {
       const m = await me().catch(() => null);
-      return { city: String((await getSettings()).lbcCity || ""), version: chrome.runtime.getManifest().version, email: m && !m.anonymous ? m.email || null : null, signedIn: !!(m && !m.anonymous), lbc: await syncLbcScript().catch(() => false) };
+      return { fb: true, city: String((await getSettings()).lbcCity || ""), version: chrome.runtime.getManifest().version, email: m && !m.anonymous ? m.email || null : null, signedIn: !!(m && !m.anonymous), lbc: await syncLbcScript().catch(() => false) };
     }
     // Ville des annonces Leboncoin : lue (city absent) ou enregistrée depuis la page web, la même que dans Réglages.
     if (msg.type === "lbcweb:city") {
       if (typeof msg.city === "string") await setSettings({ lbcCity: msg.city.replace(/\s+/g, " ").trim().slice(0, 80) });
       return { city: String((await getSettings()).lbcCity || "") };
     }
+    // Même liste publiée sur Facebook Marketplace : AliEdge ouvre « Créer une annonce » et remplit, tu publies.
+    if (msg.type === "lbcweb:fbQueue") {
+      if (!(await chrome.permissions.contains({ origins: CHANNELS.facebook.origins }).catch(() => false))) {
+        await chrome.tabs.create({ url: chrome.runtime.getURL("app/app.html?mode=tab#/compte?facebook=1") });
+        return { enabled: false };
+      }
+      await setSettings({ facebook: true }).catch(() => {});
+      await syncChannelScript("facebook").catch(() => {});
+      return channelHandlerMap["facebook:queueBarapics"]({ items: msg.items });
+    }
+    if (msg.type === "lbcweb:fbPosted") return { keys: await channelHandlerMap["facebook:postedKeys"]() };
     if (msg.type === "lbcweb:openApp") { await chrome.tabs.create({ url: chrome.runtime.getURL("app/app.html#/leboncoin") }); return {}; }
     if (msg.type === "lbcweb:articles") return bpArticles({ cursor: Math.max(0, Number(msg.cursor) || 0) });
     return handlers["lbc:queueBarapics"]({ items: msg.items });

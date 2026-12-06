@@ -646,6 +646,17 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       if (CH !== "depop" && l.condition && (await pickValue(/^(etat|condition)\b/, condWords(l.condition), { loose: CH === "facebook" }) || choose("condition", condWords(l.condition)))) rows.push("état");
       const addr = (await send({ type: "settings:sellAddress" }))?.data;
       if (addr && await fillAddress(addr)) rows.push("adresse");
+      // Facebook : lieu de l'annonce = la ville choisie dans AliEdge (Réglages ou page Leboncoin, Paris par défaut).
+      if (CH === "facebook") {
+        const city = String((await send({ type: "settings:lbcCity" }))?.data || "").trim();
+        const loc = city && [...document.querySelectorAll('input[type="text"], input:not([type])')].find((i) => i.offsetParent !== null && /^(lieu|location|emplacement)\b/i.test(clean(i.getAttribute("aria-label") || i.closest("label")?.textContent || "")));
+        if (loc && !norm(loc.value).startsWith(norm(city))) {
+          loc.focus(); setValue(loc, ""); setValue(loc, city);
+          await psleep(1600);
+          const opt = [...document.querySelectorAll('[role="option"], li[role], [role="listbox"] [role="button"]')].filter((o) => o.offsetParent !== null && norm(o.textContent).startsWith(norm(city))).sort((a, b) => clean(a.textContent).length - clean(b.textContent).length)[0];
+          if (opt) { opt.click(); rows.push(`lieu (${city})`); }
+        }
+      }
       n += rows.length;
       const picked = rows;
       const ph = await addPhotos(l.photos || []);

@@ -817,7 +817,7 @@ async function viewLeboncoin() {
     ${state.bp.next != null ? `<button class="btn ghost block" type="button" id="bpmore">Voir plus de fiches (${state.bp.list.length} / ${state.bp.total})</button>` : ""}
     <div class="card pad row between wrap" style="position:sticky;bottom:8px;gap:10px;z-index:2">
       <span class="small muted" id="bpcount">Aucun article choisi</span>
-      <button class="btn primary" type="button" id="bpgo" disabled>Publier sur Leboncoin</button>
+      <span class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" type="button" id="bpfb" disabled title="AliEdge ouvre « Créer une annonce » sur Facebook Marketplace et remplit tout : tu vérifies et tu publies.">Facebook Marketplace</button><button class="btn primary" type="button" id="bpgo" disabled>Publier sur Leboncoin</button></span>
     </div>
   </div>`;
 }
@@ -842,6 +842,7 @@ function bindLeboncoin() {
     const go = document.getElementById("bpgo"), count = document.getElementById("bpcount");
     if (!go) return;
     go.disabled = !p.length || missing > 0;
+    const fb = document.getElementById("bpfb"); if (fb) fb.disabled = go.disabled;
     go.textContent = p.length > 1 ? `Publier les ${p.length} sur Leboncoin` : "Publier sur Leboncoin";
     count.textContent = !p.length ? "Aucun article choisi" : missing ? `Indique le prix de ${missing > 1 ? `${missing} articles` : "l'article choisi"}` : `${p.length} article${p.length > 1 ? "s" : ""} prêt${p.length > 1 ? "s" : ""} : ils s'ouvrent l'un après l'autre`;
   };
@@ -937,8 +938,27 @@ function bindLeboncoin() {
       const r = await api("lbc:queueBarapics", { items });
       if (r && r.enabled === false) toast("Active Leboncoin pour publier.");
       items.forEach((x) => saveBpPrice(x.key, ""));
+      // Classés « Postés » dès l'envoi vers Leboncoin (« ↩ » pour en remettre un dans « À poster »).
+      if (!(r && r.enabled === false)) {
+        const keys = new Set(items.map((x) => x.key));
+        list.forEach((a) => { if (keys.has(a.key)) a.posted = true; });
+        render();
+      }
     } catch (err) { toast(err?.message || "Impossible d'ouvrir Leboncoin."); }
     b.textContent = "Publier sur Leboncoin"; update();
+  });
+  // Même sélection sur Facebook Marketplace (formulaire rempli par AliEdge, tu publies). Les prix restent pour Leboncoin.
+  document.getElementById("bpfb")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget, items = picked().map((x) => ({ key: x.a.key, price: x.price }));
+    b.disabled = true; b.textContent = "Rédaction de l'annonce…";
+    try {
+      await saveSettings({ facebook: true });
+      await api("facebook:status").catch(() => {});
+      const r = await api("facebook:queueBarapics", { items });
+      if (r && r.enabled === false) toast("Autorise facebook.com dans AliEdge pour publier sur Marketplace.");
+      else toast(items.length > 1 ? `Facebook Marketplace : ${items.length} annonces l'une après l'autre` : "Facebook Marketplace ouvert : l'annonce se remplit");
+    } catch (err) { toast(err?.message || "Impossible d'ouvrir Facebook Marketplace."); }
+    b.textContent = "Facebook Marketplace"; update();
   });
   update();
 }
