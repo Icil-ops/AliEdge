@@ -274,6 +274,15 @@ await ctx.route("**/*", async (route) => {
       <div class="r"><div><div><label>État<span>*</span></label></div></div><div><div><button type="button" role="combobox" id="b-etat2" onclick="document.getElementById('l-etat2').hidden=false">Choisissez</button></div></div></div></section>
       <ul id="l-etat2" role="listbox" hidden>${["État neuf", "Très bon état", "Bon état"].map((t) => `<li role="option" onclick="document.getElementById('b-etat2').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul>
       <a href="#">Guide des états</a><button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
+    // Photos déjà en ligne au-dessus des listes (crayons sans texte), « Produit * » déjà choisi, listes facultatives vides.
+    if (url.pathname === "/deposer-une-annonce/details3") return html(`<main><h2>Dites-nous en plus</h2>
+      <section><p>Vos photos *</p><div class="grid">${[1, 2, 3, 4].map((i) => `<div><img src="https://img.leboncoin.fr/api/v1/lbcpb1/images/p${i}.jpg" width="200" height="200"><button type="button" aria-label="Modifier la photo"><svg width="10" height="10"></svg></button>${i === 1 ? "<span>Couverture</span>" : ""}</div>`).join("")}</div><p>Cliquez et déposez vos photos</p><input type="file" accept="image/*" multiple style="display:none"></section>
+      <div class="r"><label>Produit<span>*</span></label><div><button type="button" role="combobox">Miniatures / Véhicules</button></div></div>
+      <div class="r"><label>Époque</label><div><button type="button" role="combobox">Choisissez</button></div></div>
+      <div class="r"><label>Conditionnement</label><div><button type="button" role="combobox">Choisissez</button></div></div>
+      <div class="r"><label>État</label><div><button type="button" role="combobox" id="b-etat3" onclick="document.getElementById('l-etat3').hidden=false">Choisissez</button></div></div>
+      <ul id="l-etat3" role="listbox" hidden>${["État neuf", "Très bon état", "Bon état"].map((t) => `<li role="option" onclick="document.getElementById('b-etat3').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul>
+      <a href="#">Guide des états</a><button type="button">Retour</button><button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
     if (url.pathname === "/deposer-une-annonce/localisation") return html(`<main><h2>Localisation</h2><p>Où se trouve votre bien ?</p><div><label for="loc">Adresse *</label><input id="loc" type="text" placeholder="Ville ou code postal" value="Nîmes 30000"></div><ul id="sug"></ul><button type="button" id="contloc">Continuer</button></main><script>
       const sug = document.getElementById("sug");
       document.getElementById("loc").addEventListener("input", (e) => { const v = e.target.value.toLowerCase(); sug.innerHTML = v.length > 2 ? ["Paris 15e Arrondissement 75015", "Paris 75000", "Parisot 81310"].filter((c) => c.toLowerCase().startsWith(v)).map((c) => '<li role="option">' + c + '</li>').join("") : ""; });
@@ -721,6 +730,9 @@ await v.screenshot({ path: `${shots}/9-vinted.png` });
   await own.waitForTimeout(5000);
   const n = Number(await own.locator("#aliedge-source").getAttribute("data-repost").catch(() => 0)) || 0;
   check("annonce vendue du membre : boutons « Reposter » affichés", n >= 5, `${n} bouton(s)`);
+  // Prix lu sur la page quand le bloc de données de l'annonce n'en donne pas (46,99 € reste 46,99 €).
+  const rp = await own.locator("#aliedge-source").getAttribute("data-repost-price").catch(() => "");
+  check("« Reposter » depuis Vinted : annonce avec son prix exact", rp === "46.99", rp);
   await own.close();
 }
 
@@ -1197,6 +1209,19 @@ async function extTab(before, flowUrl, finalRe) {
   await pg.waitForTimeout(7000);
   const r = await pg.evaluate(() => ({ etat: document.getElementById("b-etat2").textContent, cont: document.body.dataset.cont || "" }));
   check("Leboncoin, mise en page imbriquée : « État * » rempli (État neuf)", /neuf/i.test(r.etat), JSON.stringify(r));
+  await pg.close(); await sw.close();
+}
+
+// Photos déjà en ligne sur la même page que les listes : « Continuer » cliqué tout seul (les crayons des photos ne bloquent pas).
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Voiture miniature sport argentée avec socle", description: "Modèle de collection.", price: 27, photos: ["https://img.leboncoin.fr/api/v1/lbcpb1/images/p1.jpg"], from: "barapics", bpKey: "vp:8", condition: "Neuf", at: Date.now() } }));
+  const pg = await ctx.newPage();
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/details3");
+  await pg.waitForFunction(() => document.body.dataset.cont === "1", null, { timeout: 25000 }).catch(() => {});
+  const r = await pg.evaluate(() => ({ etat: document.getElementById("b-etat3").textContent, cont: document.body.dataset.cont || "" }));
+  check("Leboncoin, photos et listes sur la même étape : état choisi puis « Continuer » cliqué tout seul", r.cont === "1" && /neuf/i.test(r.etat), JSON.stringify(r));
   await pg.close(); await sw.close();
 }
 

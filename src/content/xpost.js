@@ -107,7 +107,16 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   const visible = (el) => !!el && el.offsetParent !== null && !el.disabled && !el.readOnly;
   // Photos : lues par AliEdge (directement, ou par le serveur quand le site d'images refuse), converties en JPEG
   // si besoin, puis déposées dans le champ photos de la page (ou glissées sur la zone de dépôt).
+  // Photos déjà lues pour cette annonce (miniatures de l'aide puis dépôt sur le site : une seule lecture).
+  const photoCache = new Map();
   async function photoFiles(urls) {
+    const key = (urls || []).slice(0, 10).join("|");
+    if (photoCache.has(key)) return photoCache.get(key);
+    const files = await readPhotoFiles(urls);
+    if (files.length) photoCache.set(key, files);
+    return files;
+  }
+  async function readPhotoFiles(urls) {
     const r = await send({ type: "photos:get", urls: (urls || []).slice(0, 10) });
     const list = r?.ok && Array.isArray(r.data) ? r.data : [];
     const files = [];
@@ -401,8 +410,9 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/tres bon etat|very good/, ["tres bon etat", "excellent etat", "comme neuf", "d'occasion - comme neuf"]],
     [/bon etat|good/, ["bon etat", "d'occasion - bon etat"]],
     [/satisfaisant|satisfactory/, ["satisfaisant", "etat satisfaisant", "correct", "etat correct", "etat moyen", "d'occasion - assez bon etat"]],
+    [/^(neuf|neuve|new|etat neuf)$/, ["etat neuf", "neuf avec etiquette", "neuf sans etiquette", "neuf"]],
   ];
-  const condWords = (v) => COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || [pnorm(v)];
+  const condWords = (v) => COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || [pnorm(v), `etat ${pnorm(v)}`];
   /** Adresse (Beebs…) : celle enregistrée dans AliEdge (Compte), puis la première suggestion du site. */
   async function fillAddress(addr) {
     if (!addr) return false;
@@ -584,7 +594,12 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       return t.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1000);
     };
     const depopBody = CH === "depop" ? depopText() : null;
-    const vals = { title: l.title, body: depopBody ?? l.description, price: l.price ? String(Math.round(l.price)) : "", brand: l.brand || "" };
+    // Prix exact de l'annonce Vinted (12,50 € reste 12,50 €) ; Facebook n'accepte que des euros entiers.
+    const priceNum = Number(l.price) > 0 ? Math.round(Number(l.price) * 100) / 100 : 0;
+    const priceTxt = !priceNum ? "" : Number.isInteger(priceNum) ? String(priceNum) : priceNum.toFixed(2).replace(".", ",");
+    const priceFor = (el) => !priceNum ? "" : Number.isInteger(priceNum) ? String(priceNum)
+      : CH === "facebook" ? String(Math.round(priceNum)) : el?.type === "number" ? String(priceNum) : priceTxt;
+    const vals = { title: l.title, body: depopBody ?? l.description, price: priceTxt, brand: l.brand || "" };
     const f = (k, label, v) => v ? `<div class="f"><b>${esc(label)}</b><div>${esc(v)}</div><button class="b" type="button" data-copy="${k}">Copier</button></div>` : "";
     const q = l.queue;
     panel.innerHTML = `<h4>Annonce AliEdge pour ${S.label}${q ? ` · ${q.index + 1} / ${q.total}` : ""}</h4>
@@ -595,6 +610,11 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       <p class="msg" data-msg>Vérifie l'annonce, choisis la catégorie, l'état et la taille si ${S.label} les demande, puis publie-la.</p>
       ${q ? `<button class="b p wide" type="button" data-next>Publiée : annonce suivante</button><div class="bar" style="margin:4px"><button class="chip" type="button" data-skip>Passer celle-ci</button><button class="chip" type="button" data-stop>Arrêter</button></div>`
         : `<button class="b wide" type="button" data-done>Annonce publiée : effacer de l'aide</button>`}`;
+    // Miniatures : les photos lues par AliEdge (certains sites, comme Facebook, bloquent les images de Vinted).
+    photoFiles(l.photos || []).then((files) => {
+      const imgs = panel.querySelectorAll(".thumbs img");
+      files.slice(0, imgs.length).forEach((f, i) => { try { imgs[i].src = URL.createObjectURL(f); } catch { /* miniature d'origine */ } });
+    }).catch(() => {});
     const goNext = async (posted) => {
       const r = await send({ type: `${CH}:next`, posted });
       const d = r?.ok ? r.data : null;
@@ -634,7 +654,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           if (el && isEmpty(el)) { setValue(el, String(v).slice(0, 60)); n++; }
         }
       }
-      for (const k of ["title", "body", "price"]) { const el = vals[k] && (field(k) || fieldNear(k)); if (el && isEmpty(el)) { setValue(el, vals[k]); n++; } }
+      for (const k of ["title", "body", "price"]) { const el = vals[k] && (field(k) || fieldNear(k)); if (el && isEmpty(el)) { setValue(el, k === "price" ? priceFor(el) : vals[k]); n++; } }
       const brandInput = CH !== "depop" && vals.brand && field("brand");
       if (brandInput && isEmpty(brandInput)) { setValue(brandInput, vals.brand); n++; }
       // Listes du site : la catégorie d'abord (elle fait apparaître taille, marque, état), puis le reste.
@@ -688,7 +708,14 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       }, 1000);
     }
     // Remplissage automatique dès que le formulaire est là : il ne reste qu'à vérifier et cliquer sur « Mettre en vente ».
-    setTimeout(() => panel.querySelector("[data-fill]")?.click(), 900);
+    // Formulaire encore en chargement (rien trouvé) : nouvel essai, 8 fois au plus.
+    let autoTries = 0;
+    const autoFill = () => {
+      const ready = field("title") || fieldNear("title") || field("body") || field("price") || fieldNear("price");
+      if (!ready && autoTries++ < 8) { setTimeout(autoFill, 1500); return; }
+      panel.querySelector("[data-fill]")?.click();
+    };
+    setTimeout(autoFill, 900);
   }
   // Publication automatique (Beebs, Opla ; option cochée par le membre dans Compte) : seulement quand titre, prix,
   // photos, catégorie et état sont remplis. Compte à rebours de 5 s avec « Annuler » ; sinon AliEdge dit ce qui manque.
@@ -712,9 +739,15 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     say("Annonce envoyée : vérifie qu'elle est bien en ligne.");
   }
   // Arrivée depuis « Publier sur Beebs » : on ouvre le formulaire de vente de Beebs (bouton « Vendre » de la page).
-  function openSell() {
-    const btn = [...document.querySelectorAll("a, button")].find((e) => /^vendre$/i.test(clean(e.textContent)) && e.offsetParent !== null);
-    if (btn) btn.click();
+  // La page peut ne pas être prête au premier clic : nouvel essai tant qu'aucun formulaire ni fenêtre ne s'est ouvert.
+  function openSell(tries = 0) {
+    if (isSellForm() || document.getElementById("aliedge-beebs-sell")) return;
+    const opened = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open]')].some((d) => isVis(d) && !/cookie|consent|axeptio|didomi/i.test(`${d.id} ${d.className} ${(d.textContent || "").slice(0, 400)}`));
+    if (!opened) {
+      const btn = [...document.querySelectorAll("a, button")].find((e) => /^\+?\s*vendre$/i.test(clean(e.textContent)) && e.offsetParent !== null);
+      if (btn) btn.click();
+    }
+    if (tries < 6) setTimeout(() => openSell(tries + 1), 2000);
   }
 
   async function run() {

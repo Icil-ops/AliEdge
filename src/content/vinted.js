@@ -18,6 +18,14 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
 
   const marketOf = (h) => (h.endsWith(".co.uk") ? "uk" : h.split(".").pop());
 
+  // Prix affiché par la page (« 12,50 € ») : quand le bloc de données de l'annonce n'en donne pas.
+  function domPrice() {
+    const el = document.querySelector('[data-testid="item-price"], [data-testid*="item-price" i], [itemprop="price"]');
+    const t = String(el?.getAttribute?.("content") || el?.textContent || "").replace(/\s|\u00a0|\u202f/g, "");
+    const m = t.match(/(\d+(?:[.,]\d{1,2})?)/);
+    const n = m ? Number(m[1].replace(",", ".")) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
   function readItem() {
     const id = Number(location.pathname.match(/\/items\/(\d+)/)?.[1]);
     if (!id) return null;
@@ -46,6 +54,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       if (/\b(vendu|sold|verkauft|vendido|venduto|verkocht|sprzedane)\b/i.test(badge)) status = "sold";
     }
     title = String(title || "").replace(/\s*\|\s*Vinted.*$/i, "").trim();
+    if (!(price > 0)) price = domPrice();
     // Livres : l'ISBN affiché sur la page (rubrique des détails ou description), sans aucune requête.
     let isbn = null;
     try {
@@ -226,7 +235,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (mountedMenu.dataset.lbc) return;
     // Annonce vendue comprise : on peut la remettre en vente ailleurs (même article en stock).
     const photos = raw ? (raw.photos || []).map((p) => p.full_size_url || p.url).filter((u) => /^https:\/\//.test(u || "")).slice(0, 10) : domPhotos();
-    const price = Number(raw?.price?.amount ?? raw?.price ?? item.price) || null;
+    const price = Number(raw?.price?.amount ?? raw?.price ?? item.price) || domPrice();
     const descEl = document.querySelector('[itemprop="description"], [data-testid*="description"]');
     const description = String(raw?.description || descEl?.textContent || document.querySelector('meta[name="description"]')?.content || "").trim();
     const listing = { vintedId: Number(item.vinted_id) || null, title: String(raw?.title || item.title).replace(/\s*\|\s*Vinted.*$/i, "").slice(0, 70), description, price, category: null, photos, from: "vinted" };
@@ -255,16 +264,19 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       b.addEventListener("click", onClick);
       return b;
     };
-    const full = { ...listing, ...extra };
+    const full0 = { ...listing, ...extra };
+    // Au clic : prix relu sur la page s'il manquait encore (page pas tout à fait chargée à l'ouverture).
+    const fresh = () => ({ ...full0, price: full0.price || domPrice() });
     const stack = document.createElement("div");
     stack.className = "stack";
     stack.append(
-      pill("Reposter partout", "all", () => chrome.runtime.sendMessage({ type: "xpost:all", listing: full }).catch(() => {})),
+      pill("Reposter partout", "all", () => chrome.runtime.sendMessage({ type: "xpost:all", listing: fresh() }).catch(() => {})),
       ...[["beebs", "Beebs"], ["opla", "Opla"], ["lbc", "Leboncoin"], ["depop", "Depop"], ["facebook", "Facebook"]].map(([ch, label]) =>
-        pill(`${done(ch) ? "✓ " : ""}Reposter sur ${label}`, done(ch) ? "done" : "", () => chrome.runtime.sendMessage({ type: `${ch}:open`, listing: full }).catch(() => {}))),
+        pill(`${done(ch) ? "✓ " : ""}Reposter sur ${label}`, done(ch) ? "done" : "", () => chrome.runtime.sendMessage({ type: `${ch}:open`, listing: fresh() }).catch(() => {}))),
     );
     mountedRoot?.querySelector(".btn")?.before(stack);
     document.getElementById("aliedge-source")?.setAttribute("data-repost", String(stack.children.length));
+    document.getElementById("aliedge-source")?.setAttribute("data-repost-price", String(fresh().price ?? ""));
   }
 
   // Chaque annonce ouverte enrichit la base commune : vendeur, marque, taille, favoris, date de mise en ligne.

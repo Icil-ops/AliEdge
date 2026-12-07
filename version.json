@@ -1,7 +1,7 @@
 {
-  "version": "3.8.29",
-  "notes": "Leboncoin : l'état est rempli quel que soit l'agencement de la page, « Continuer » attend les champs obligatoires et passe quand les photos sont déjà en ligne, la consigne de génération ne reste plus dans la description, les articles envoyés vers Leboncoin passent tout de suite dans « Postés ». Nouveau : publier la même sélection sur Facebook Marketplace (formulaire et ville remplis, tu publies).",
+  "version": "3.8.30",
+  "notes": "Reposter depuis Vinted (Leboncoin, Beebs, Opla, Facebook, Depop) : le prix de l'annonce est toujours repris, au centime près (Facebook : euros entiers). Leboncoin : « Continuer » passe aussi quand les photos et les listes sont sur la même étape, et un état « Neuf » est bien choisi. Beebs et Opla : le formulaire de vente s'ouvre et se remplit même quand le site met du temps à charger ; miniatures des photos visibles dans l'aide.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-06",
+  "releaseDate": "2026-12-07",
   "minVersion": "3.0.0"
 }

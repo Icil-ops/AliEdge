@@ -419,8 +419,9 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/tres bon etat|very good/, ["tres bon etat", "excellent etat", "comme neuf", "d'occasion - comme neuf"]],
     [/bon etat|good/, ["bon etat", "d'occasion - bon etat"]],
     [/satisfaisant|satisfactory/, ["satisfaisant", "etat satisfaisant", "correct", "etat correct", "etat moyen"]],
+    [/^(neuf|neuve|new|etat neuf)$/, ["etat neuf", "neuf avec etiquette", "neuf sans etiquette", "neuf"]],
   ];
-  const condWords = (v) => COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || [pnorm(v)];
+  const condWords = (v) => COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || [pnorm(v), `etat ${pnorm(v)}`];
   /** État de l'annonce : celui de Vinted, sinon celui écrit dans le titre ou la description (« Très bon état »),
    *  sinon « neuf » pour une annonce faite depuis un produit fournisseur. */
   function conditionOf(l) {
@@ -640,7 +641,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           const r = await fillCity(city);
           if (r === "ok") { cityDone = true; done.add("ville"); mark("ville"); note(`ville (${city})`); }
           else if (r === "retry") { cityTries++; tries.ville = cityTries >= 3 ? 3 : cityTries; if (cityTries >= 3) send({ type: "lbc:fillDiag", info: `ville ${city} · aucune suggestion choisie · vu ${leaves().filter((x) => /\d{5}/.test(x.textContent || "")).slice(0, 6).map((x) => (x.textContent || "").trim().slice(0, 40)).join(" | ")}` }).catch(() => {}); }
-          else if (r === "busy") { cityTries++; tries.ville = Math.max(1, Math.min(cityTries, 2)); }
+          else if (r === "busy") { cityTries++; tries.ville = cityTries >= 3 ? 3 : Math.max(1, cityTries); }
         }
         // Étape « Dites-nous en plus » : état (obligatoire) puis marque (ignorée si Leboncoin ne la connaît pas).
         // État (libellés Leboncoin parfois suivis d'une explication : « État neuf · Jamais utilisé… »), puis couleur si elle
@@ -691,16 +692,19 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       };
       // Étape remplie → « Continuer » cliqué tout seul (jamais « Publier » : la publication reste ton geste). Une seule fois
       // par étape ; on s'arrête si un champ obligatoire (*) est encore vide ou si Leboncoin reste sur la même étape.
-      const stepsClicked = new Set();
-      let contAt = 0;
+      const stepsClicked = new Set(), diagSent = new Set();
+      let contAt = 0, blockedSince = 0;
       const autoContinue = () => {
         if (published || photosBusy) return;
         // Étape des photos : on ne passe pas tant qu'aucune photo n'est dans l'annonce.
         if ((l.photos || []).length && /d[ée]posez jusqu|cliquez et d[ée]posez/i.test(document.body?.innerText || "") && !adPhotoCount()) return;
-        const pending = Object.keys(tries).some((k) => !done.has(k) && tries[k] > 0 && tries[k] < 3);
-        if (pending) { contAt = 0; return; }
         const btn = [...document.querySelectorAll('button, [role="button"]')].find((b) => isVis(b) && !b.disabled && !panel.contains(b) && /^(continuer|suivant)$/i.test((b.textContent || "").replace(/\s+/g, " ").trim()));
-        if (!btn) return;
+        if (!btn) { blockedSince = 0; return; }
+        // Choix encore en cours (état, couleur…) : on attend, 12 s au plus sur une même étape (un choix facultatif
+        // introuvable ne doit jamais bloquer la suite).
+        const pendingKeys = Object.keys(tries).filter((k) => !done.has(k) && tries[k] > 0 && tries[k] < 3);
+        if (!blockedSince) blockedSince = Date.now();
+        if (pendingKeys.length && Date.now() - blockedSince < 12_000) { contAt = 0; return; }
         // Dernière page (aperçu, « En cliquant sur Continuer, je confirme l'exactitude… ») : c'est ta validation, on ne
         // clique pas ; on amène le bouton sous tes yeux et on le met en évidence, il ne reste qu'un clic.
         if (/je confirme l.exactitude|dernier aper[cç]u avant de publier/i.test(document.body?.innerText || "")) {
@@ -713,19 +717,34 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           }
           return;
         }
-        const stepKey = `${location.pathname}|${pnorm(document.querySelector("h1, h2")?.textContent || "").slice(0, 60)}`;
+        const stars = [...document.querySelectorAll("label, p, span")].filter((h) => h.children.length <= 1 && isVis(h) && !panel.contains(h) && /\*\s*$/.test(h.textContent || "") && pnorm(h.textContent).length < 40)
+          .map((h) => pnorm(h.textContent).replace(/\s*\*\s*$/, "")).filter(Boolean);
+        // Une étape = l'adresse + le titre + les champs obligatoires affichés (Leboncoin garde parfois la même adresse).
+        const stepKey = `${location.pathname}|${pnorm(document.querySelector("h1, h2")?.textContent || "").slice(0, 60)}|${[...new Set(stars)].sort().join(",")}`;
         if (stepsClicked.has(stepKey)) return;
-        const missing = [...document.querySelectorAll("label, p, span")].filter((h) => h.children.length <= 1 && isVis(h) && /\*\s*$/.test(h.textContent || "") && pnorm(h.textContent).length < 40).some((h) => {
-          const re = new RegExp(`^${pnorm(h.textContent).replace(/\s*\*\s*$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
-          const t = rowTrigger(re);
+        // Champ obligatoire encore vide ? Photos, titre, description et prix sont vérifiés à part ; un bouton sans texte
+        // (crayon d'une photo, croix) n'est jamais une liste de choix.
+        const missingName = [...new Set(stars)].find((name) => {
+          if (/^(vos photos|photos?|titre|description|prix)/.test(name)) return false;
+          const t = rowTrigger(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
           if (!t) return false;
-          const v = pnorm(t.tagName === "INPUT" || t.tagName === "TEXTAREA" ? t.value : t.tagName === "SELECT" ? t.selectedOptions?.[0]?.textContent : t.textContent);
+          const isText = t.tagName === "INPUT" || t.tagName === "TEXTAREA";
+          const v = pnorm(isText ? t.value : t.tagName === "SELECT" ? t.selectedOptions?.[0]?.textContent : t.textContent);
+          if (!v && !isText && t.tagName !== "SELECT" && !t.matches('[role="combobox"], [aria-haspopup]')) return false;
           return !v || /^(choisi(r|ssez)|selectionner|s.lectionnez)/.test(v);
         });
-        if (missing) return;
+        if (missingName) {
+          // Bloqué depuis 15 s : on le dit (et on le note pour corriger AliEdge), une fois par étape.
+          if (Date.now() - blockedSince > 15_000 && !diagSent.has(stepKey)) {
+            diagSent.add(stepKey);
+            send({ type: "lbc:fillDiag", info: `continuer bloqué · obligatoire vide : ${missingName}` }).catch(() => {});
+            const m = panel.querySelector("[data-fillmsg]"); if (m) m.textContent = `Il reste « ${missingName} » à choisir, puis clique sur « Continuer ».`;
+          }
+          return;
+        }
         if (!contAt) { contAt = Date.now(); return; }
         if (Date.now() - contAt < 1800) return;
-        contAt = 0; stepsClicked.add(stepKey);
+        contAt = 0; blockedSince = 0; stepsClicked.add(stepKey);
         const m = panel.querySelector("[data-fillmsg]"); if (m) m.textContent = "Étape remplie : je passe à la suivante. Relis tout avant de publier : c'est toi qui publies l'annonce.";
         press(btn);
       };
