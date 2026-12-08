@@ -283,6 +283,17 @@ await ctx.route("**/*", async (route) => {
       <div class="r"><label>État</label><div><button type="button" role="combobox" id="b-etat3" onclick="document.getElementById('l-etat3').hidden=false">Choisissez</button></div></div>
       <ul id="l-etat3" role="listbox" hidden>${["État neuf", "Très bon état", "Bon état"].map((t) => `<li role="option" onclick="document.getElementById('b-etat3').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul>
       <a href="#">Guide des états</a><button type="button">Retour</button><button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
+    // Étape « Commençons par l'essentiel » (déc. 2026) : titre + menu des catégories en deux colonnes.
+    if (url.pathname === "/deposer-une-annonce/essentiel") return html(`<main><h2>Commençons par l’essentiel !</h2><p>* Champs obligatoires</p>
+      <label for="t">Quel est le titre de l’annonce ? *</label><input id="t" name="subject"><p>0/200</p>
+      <div style="display:flex"><ul id="tops"></ul><ul id="subs"></ul></div></main><script>
+      const C = { "Immobilier": ["Ventes immobilières", "Locations", "Colocations", "Bureaux & Commerces"], "Véhicules": ["Voitures", "Motos"], "Matériel professionnel": ["Tracteurs"], "Électronique": ["Ordinateurs", "Accessoires informatique", "Téléphones & Objets connectés", "Accessoires téléphone & Objets connectés", "Consoles"], "Maison & Jardin": ["Ameublement", "Appareils électroménagers", "Décoration", "Plantes & jardin", "Bricolage", "Linge de maison", "Arts de la table"], "Famille": ["Équipement bébé", "Mobilier enfant", "Vêtements bébé"], "Mode": ["Vêtements", "Chaussures", "Accessoires & Bagagerie", "Montres & Bijoux"], "Loisirs": ["Antiquités", "Collection", "Instruments de musique", "Livres", "Jeux & Jouets", "Sport & Plein air", "Vélos"], "Animaux": ["Animaux"], "Locations de vacances": ["Locations saisonnières"], "Emploi": ["Offres d'emploi"], "Services": ["Prestations de services"], "Divers": ["Autres"] };
+      const subs = document.getElementById("subs");
+      const show = (top) => { subs.innerHTML = C[top].map((x) => '<li><button type="button">' + x + '</button></li>').join(""); subs.querySelectorAll("button").forEach((b) => b.onclick = () => { document.body.dataset.cat = top + ">" + b.textContent; }); };
+      document.getElementById("tops").innerHTML = Object.keys(C).map((t) => '<li><button type="button"><svg width="12" height="12"></svg><span>' + t + '</span></button></li>').join("");
+      document.querySelectorAll("#tops button").forEach((b) => b.onclick = () => show(b.textContent.trim()));
+      show("Immobilier");
+    </script>`);
     if (url.pathname === "/deposer-une-annonce/localisation") return html(`<main><h2>Localisation</h2><p>Où se trouve votre bien ?</p><div><label for="loc">Adresse *</label><input id="loc" type="text" placeholder="Ville ou code postal" value="Nîmes 30000"></div><ul id="sug"></ul><button type="button" id="contloc">Continuer</button></main><script>
       const sug = document.getElementById("sug");
       document.getElementById("loc").addEventListener("input", (e) => { const v = e.target.value.toLowerCase(); sug.innerHTML = v.length > 2 ? ["Paris 15e Arrondissement 75015", "Paris 75000", "Parisot 81310"].filter((c) => c.toLowerCase().startsWith(v)).map((c) => '<li role="option">' + c + '</li>').join("") : ""; });
@@ -1222,6 +1233,24 @@ async function extTab(before, flowUrl, finalRe) {
   await pg.waitForFunction(() => document.body.dataset.cont === "1", null, { timeout: 25000 }).catch(() => {});
   const r = await pg.evaluate(() => ({ etat: document.getElementById("b-etat3").textContent, cont: document.body.dataset.cont || "" }));
   check("Leboncoin, photos et listes sur la même étape : état choisi puis « Continuer » cliqué tout seul", r.cont === "1" && /neuf/i.test(r.etat), JSON.stringify(r));
+  await pg.close(); await sw.close();
+}
+
+// Étape « Commençons par l'essentiel » : catégorie choisie dans le menu en deux colonnes (jamais « Immobilier » laissé par défaut).
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Tableau abstrait paysage montagne aquarelle multicolore", description: "Tableau décoratif carré.", price: 38, photos: [], from: "barapics", bpKey: "vp:11", at: Date.now() } }));
+  const pg = await ctx.newPage();
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/essentiel");
+  await pg.waitForFunction(() => !!document.body.dataset.cat, null, { timeout: 15000 }).catch(() => {});
+  const r = await pg.evaluate(() => ({ cat: document.body.dataset.cat || "", title: document.getElementById("t").value }));
+  check("Leboncoin, menu des catégories : tableau → Maison & Jardin › Décoration", r.cat === "Maison & Jardin>Décoration" && /Tableau abstrait/.test(r.title), JSON.stringify(r));
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Sac à main en suédine marron à chaîne", description: "Sac.", price: 30, photos: [], from: "barapics", bpKey: "vp:12", at: Date.now() } }));
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/essentiel");
+  await pg.waitForFunction(() => !!document.body.dataset.cat, null, { timeout: 15000 }).catch(() => {});
+  const r2 = await pg.evaluate(() => document.body.dataset.cat || "");
+  check("Leboncoin, menu des catégories : sac → Mode › Accessoires & Bagagerie", r2 === "Mode>Accessoires & Bagagerie", r2);
   await pg.close(); await sw.close();
 }
 

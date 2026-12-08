@@ -520,6 +520,68 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     return true;
   }
 
+  // Étape « Commençons par l'essentiel » (déc. 2026) : menu des catégories en deux colonnes (Immobilier, Véhicules…
+  // à gauche, sous-catégories à droite). AliEdge choisit la catégorie d'après le titre et la catégorie Vinted.
+  const LBC_TOPS = ["immobilier", "vehicules", "materiel professionnel", "electronique", "maison & jardin", "famille", "mode", "loisirs", "animaux", "locations de vacances", "emploi", "services", "divers"];
+  // [mots de l'annonce, catégorie, sous-catégories possibles (la première trouvée dans la colonne de droite)]
+  const LBC_MENU = [
+    [/\b(bebe|poussette|landau|biberon|baignoire bebe|transat|cosy|siege auto|mobilier enfant|lit parapluie)/, "famille", [/^equipement bebe/, /^mobilier enfant/, /^vetements bebe/]],
+    [/\b(montre|bijou|bijoux|bague|collier|bracelet|boucles? d.oreilles?|pendentif|broche)/, "mode", [/^montres/, /bijoux/]],
+    [/\b(chaussures?|baskets?|bottes?|bottines?|sandales?|escarpins?|sneakers?|santiags?|mocassins?|derbies|chaussons?|tongs?)\b/, "mode", [/^chaussures/]],
+    [/\b(sacs?|sacoche|valise|bagage|portefeuille|porte.monnaie|ceinture|echarpe|foulard|bandana|bonnet|cagoule|casquette|beret|chapeau|lunettes|gants|cravate|parapluie)\b/, "mode", [/^accessoires/, /bagagerie/]],
+    [/\b(robe|jupe|pull|sweat|hoodie|veste|manteau|doudoune|parka|blouson|trench|cardigan|gilet|chemise|chemisier|blouse|t.shirt|tee.shirt|top|debardeur|bustier|corset|jean|pantalon|jogging|legging|short|combinaison|ensemble|pyjama|maillot|lingerie|soutien.gorge|poncho|cape|blazer|costume|vetements?)\b/, "mode", [/^vetements/]],
+    [/\b(telephone|iphone|smartphone|coque|chargeur|ecouteurs?|airpods|montre connectee)\b/, "electronique", [/^accessoires telephone/, /^telephones/]],
+    [/\b(console|playstation|ps[45]|xbox|nintendo|switch|manette)\b/, "electronique", [/^consoles/]],
+    [/\b(jeux? video)\b/, "electronique", [/^jeux video/]],
+    [/\b(ordinateur|pc portable|laptop|clavier|souris|ecran|imprimante|disque dur|cle usb)\b/, "electronique", [/^ordinateurs/, /^accessoires informatique/]],
+    [/\b(tablette|liseuse|ipad|kindle)\b/, "electronique", [/^tablettes/]],
+    [/\b(appareil photo|camera|enceinte|casque audio|barre de son|projecteur|videoprojecteur|platine|radio)\b/, "electronique", [/^photo/, /audio/]],
+    [/\b(couette|plaid|drap|housse de couette|parure de lit|edredon|edredao|serviette|nappe|linge de maison)\b/, "maison & jardin", [/^linge de maison/]],
+    [/\b(vaisselle|tasses?|mugs?|assiettes?|verres?|couverts|theiere|carafe|plateau)\b/, "maison & jardin", [/^arts de la table/]],
+    [/\b(tableau|peinture|toile|cadre|poster|affiche|deco|decoration|lampe|luminaire|vase|bougie|bougeoir|miroir|sculpture|statue|plaque|rideaux?|voilage|coussin|horloge|guirlande|tapis|sapin|photophore|attrape.reves|murale?|arbre de vie|suspension|applique)\b/, "maison & jardin", [/^decoration/]],
+    [/\b(meuble|chaise|fauteuil|canape|table basse|table|etagere|commode|armoire|bureau|tabouret|pouf|lit)\b/, "maison & jardin", [/^ameublement/]],
+    [/\b(aspirateur|robot cuiseur|cafetiere|machine a cafe|bouilloire|grille.pain|friteuse|mixeur|micro.ondes|electromenager)\b/, "maison & jardin", [/electromenager/]],
+    [/\b(plantes?|jardin|jardinage|pots? de fleurs?|arrosoir|barbecue)\b/, "maison & jardin", [/^plantes/, /jardin/]],
+    [/\b(perceuse|visseuse|outils?|bricolage)\b/, "maison & jardin", [/^bricolage/]],
+    [/\b(figurines?|jouets?|peluches?|lego|puzzle|jeux? de societe|echiquier|echecs|poupees?|miniatures?|playmobil|carte pokemon|jeu)\b/, "loisirs", [/^jeux & jouets/, /^jeux et jouets/, /^jouets/, /^collection/]],
+    [/\b(guitare|piano|clavier midi|tambour|drum|ukulele|violon|batterie|flute|instrument)/, "loisirs", [/^instruments/]],
+    [/\b(livres?|roman|bd|manga|bande dessinee)\b/, "loisirs", [/^livres/]],
+    [/\b(velo|vtt|trottinette)\b/, "loisirs", [/^velos/, /^sport/]],
+    [/\b(sport|fitness|yoga|camping|ski|randonnee|musculation|halteres?|tapis de yoga|tente)\b/, "loisirs", [/^sport/]],
+    [/\b(laine|pelotes?|tricot|crochet|mohair|perles|loisirs creatifs|couture|broderie|scrapbooking)\b/, "loisirs", [/^loisirs creatifs/, /^collection/]],
+    [/\b(vinyle|cd|dvd|blu.ray)\b/, "loisirs", [/^cd/, /^dvd/]],
+  ];
+  const cleanCat = (t) => pnorm(t).replace(/[›>].*$/, "").trim();
+  // L'élément vraiment cliquable : le bouton dans la ligne (un clic sur le <li> autour ne fait rien), sinon celui qui l'entoure.
+  const clickable = (el) => el.querySelector('button, a, [role="option"], [role="button"], [role="tab"]') || el.closest('button, a, [role="option"], [role="button"], [role="tab"], li') || el;
+  async function pickCategoryMenu(l) {
+    const all = leaves();
+    const tops = new Map();
+    for (const x of all) { const t = cleanCat(x.textContent); if (LBC_TOPS.includes(t) && !tops.has(t)) tops.set(t, x); }
+    if (tops.size < 8) return false;
+    const source = pnorm(`${l.title || ""} ${(l.categoryPath || []).join(" ")} ${l.category || ""}`);
+    const rule = LBC_MENU.find(([re]) => re.test(source));
+    if (!rule) { send({ type: "lbc:fillDiag", info: `catégorie : aucune règle pour « ${(l.title || "").slice(0, 60)} »` }).catch(() => {}); return "none"; }
+    const [, top, subs] = rule;
+    const topEl = tops.get(top);
+    if (!topEl) return false;
+    const before = new Set(leaves().map((x) => cleanCat(x.textContent)));
+    press(clickable(topEl));
+    await psleep(700);
+    // Sous-catégories : la colonne de droite (textes apparus ou toujours là, jamais une catégorie de gauche).
+    const cands = leaves().filter((x) => { const t = cleanCat(x.textContent); return t && t.length < 50 && !LBC_TOPS.includes(t) && x.children.length <= 1; });
+    for (const re of subs) {
+      const hit = cands.filter((x) => re.test(cleanCat(x.textContent))).sort((a, b) => (before.has(cleanCat(a.textContent)) ? 1 : 0) - (before.has(cleanCat(b.textContent)) ? 1 : 0))[0];
+      if (hit) {
+        press(clickable(hit));
+        await psleep(500);
+        return `${topEl.textContent.trim()} › ${hit.textContent.trim()}`;
+      }
+    }
+    send({ type: "lbc:fillDiag", info: `catégorie : ${top} ouverte, sous-catégorie introuvable · vu ${cands.slice(0, 12).map((x) => cleanCat(x.textContent)).join(" | ")}` }).catch(() => {});
+    return "none";
+  }
+
   async function mountDeposit() {
     const r = await send({ type: "lbc:listing" });
     const l = r?.ok ? r.data : null;
@@ -587,7 +649,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       const key = `ae_lbc_done_${l.vintedId || l.at || ""}`;
       const doneSet = new Set((() => { try { return JSON.parse(sessionStorage.getItem(key) || "[]"); } catch { return []; } })());
       const mark = (k) => { doneSet.add(k); try { sessionStorage.setItem(key, JSON.stringify([...doneSet])); } catch { /* rien */ } };
-      let photosDone = doneSet.has("photos"), photosBusy = false, catDone = doneSet.has("cat");
+      let photosDone = doneSet.has("photos"), photosBusy = false, catDone = doneSet.has("cat"), catBusy = false;
       // Listes de choix (état, couleur, matière, marque) : jusqu'à 3 essais chacune, Leboncoin met parfois du temps
       // à ouvrir sa liste. Une valeur déjà choisie par le membre n'est jamais remplacée.
       const tries = { etat: 0, couleur: 0, matiere: 0, marque: 0, ville: 0 }, done = new Set(), reqTries = {};
@@ -637,6 +699,13 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           } else if (!f.user && Date.now() < f.until && pnorm(el.value) !== pnorm(vals[k])) setValue(el, vals[k]);
         }
         if (!catDone && pickSuggestedCategory(l)) { catDone = true; mark("cat"); }
+        if (!catDone && !catBusy) {
+          catBusy = true;
+          const c = await pickCategoryMenu(l).catch(() => false);
+          catBusy = false;
+          if (c === "none") { catDone = true; const m = panel.querySelector("[data-fillmsg]"); if (m) m.textContent = "Choisis la catégorie de l'annonce dans la liste de Leboncoin, le reste se remplit tout seul."; }
+          else if (c) { catDone = true; mark("cat"); note(`catégorie (${c})`); }
+        }
         if (city && !cityDone && cityTries < 3) {
           const r = await fillCity(city);
           if (r === "ok") { cityDone = true; done.add("ville"); mark("ville"); note(`ville (${city})`); }

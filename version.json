@@ -1,7 +1,7 @@
 {
-  "version": "3.8.30",
-  "notes": "Reposter depuis Vinted (Leboncoin, Beebs, Opla, Facebook, Depop) : le prix de l'annonce est toujours repris, au centime près (Facebook : euros entiers). Leboncoin : « Continuer » passe aussi quand les photos et les listes sont sur la même étape, et un état « Neuf » est bien choisi. Beebs et Opla : le formulaire de vente s'ouvre et se remplit même quand le site met du temps à charger ; miniatures des photos visibles dans l'aide.",
+  "version": "3.8.31",
+  "notes": "Leboncoin : la catégorie est choisie toute seule dans le nouveau menu « Commençons par l'essentiel » (Maison & Jardin › Décoration, Mode › Vêtements…), d'après le titre de l'annonce. Si AliEdge ne la reconnaît pas, l'aide te demande de la choisir.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-07",
+  "releaseDate": "2026-12-08",
   "minVersion": "3.0.0"
 }
