@@ -1,7 +1,7 @@
 {
-  "version": "3.8.31",
-  "notes": "Leboncoin : la catégorie est choisie toute seule dans le nouveau menu « Commençons par l'essentiel » (Maison & Jardin › Décoration, Mode › Vêtements…), d'après le titre de l'annonce. Si AliEdge ne la reconnaît pas, l'aide te demande de la choisir.",
+  "version": "3.8.32",
+  "notes": "État de l'article : AliEdge ne met plus jamais « Neuf » (Leboncoin, Facebook, Beebs, Opla, Depop) : « Très bon état » ou « Bon état ». Leboncoin : catégorie trouvée aussi d'après la description, et les fiches rédigées dans une autre langue arrivent en français.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-08",
+  "releaseDate": "2026-12-09",
   "minVersion": "3.0.0"
 }

@@ -413,25 +413,24 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     return picked > 0;
   }
   // État Vinted → libellés des autres sites (Beebs, Opla, Leboncoin).
+  // Règle d'Ivan (09/12/2026) : jamais « Neuf » (ni « comme neuf »). Neuf ou très bon état → « Très bon état »,
+  // sinon « Bon état » ; Facebook n'a pas de « très bon état » : « D'occasion - bon état ».
+  const GOOD = ["tres bon etat", "excellent etat", "d'occasion - bon etat", "bon etat"];
   const COND_WORDS = [
-    [/neuf avec etiquette|new with tags/, ["neuf avec etiquette", "neuf avec etiquettes", "etat neuf", "neuf"]],
-    [/neuf sans etiquette|new without tags/, ["neuf sans etiquette", "neuf sans etiquettes", "etat neuf", "comme neuf", "neuf"]],
-    [/tres bon etat|very good/, ["tres bon etat", "excellent etat", "comme neuf", "d'occasion - comme neuf"]],
+    [/neuf|new|tres bon etat|very good|excellent/, GOOD],
     [/bon etat|good/, ["bon etat", "d'occasion - bon etat"]],
-    [/satisfaisant|satisfactory/, ["satisfaisant", "etat satisfaisant", "correct", "etat correct", "etat moyen"]],
-    [/^(neuf|neuve|new|etat neuf)$/, ["etat neuf", "neuf avec etiquette", "neuf sans etiquette", "neuf"]],
+    [/satisfaisant|satisfactory/, ["satisfaisant", "etat satisfaisant", "correct", "etat correct", "etat moyen", "d'occasion - assez bon etat"]],
   ];
-  const condWords = (v) => COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || [pnorm(v), `etat ${pnorm(v)}`];
+  const condWords = (v) => (COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || GOOD).filter((w) => !/neuf/.test(w));
   /** État de l'annonce : celui de Vinted, sinon celui écrit dans le titre ou la description (« Très bon état »),
-   *  sinon « neuf » pour une annonce faite depuis un produit fournisseur. */
+   *  sinon « très bon état » pour une annonce faite depuis un produit fournisseur (jamais « neuf »). */
   function conditionOf(l) {
     if (l.condition) return l.condition;
     const txt = pnorm(`${l.title || ""} ${l.description || ""}`);
-    const hit = [["neuf avec etiquette", /neuf avec etiquettes?|jamais porte avec etiquette/], ["neuf sans etiquette", /neuf sans etiquettes?/],
-      ["tres bon etat", /tres bon etat|excellent etat|comme neuf/], ["bon etat", /\bbon etat\b/], ["satisfaisant", /etat (satisfaisant|correct|moyen)/],
-      ["neuf avec etiquette", /\bneuf\b/]].find(([, re]) => re.test(txt));
+    // Jamais « Neuf » : un article neuf ou en très bon état est annoncé « Très bon état ».
+    const hit = [["tres bon etat", /neuf|tres bon etat|excellent etat/], ["bon etat", /\bbon etat\b/], ["satisfaisant", /etat (satisfaisant|correct|moyen)/]].find(([, re]) => re.test(txt));
     if (hit) return hit[0];
-    return l.from === "vinted" ? null : "neuf avec etiquette";
+    return l.from === "vinted" ? null : "tres bon etat";
   }
   /** Couleur citée dans le titre (« Sac croissant tissu noir ») : la première reconnue, sinon rien. */
   const TITLE_COLORS = ["noir", "blanc", "gris", "beige", "creme", "camel", "marron", "bordeaux", "rouge", "rose", "orange", "jaune", "moutarde", "kaki", "vert", "turquoise", "bleu marine", "bleu", "violet", "lila", "dore", "argente", "multicolore"];
@@ -559,8 +558,9 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     const tops = new Map();
     for (const x of all) { const t = cleanCat(x.textContent); if (LBC_TOPS.includes(t) && !tops.has(t)) tops.set(t, x); }
     if (tops.size < 8) return false;
+    // D'abord le titre (et la catégorie d'origine), sinon la description.
     const source = pnorm(`${l.title || ""} ${(l.categoryPath || []).join(" ")} ${l.category || ""}`);
-    const rule = LBC_MENU.find(([re]) => re.test(source));
+    const rule = LBC_MENU.find(([re]) => re.test(source)) || LBC_MENU.find(([re]) => re.test(pnorm(String(l.description || "").slice(0, 400))));
     if (!rule) { send({ type: "lbc:fillDiag", info: `catégorie : aucune règle pour « ${(l.title || "").slice(0, 60)} »` }).catch(() => {}); return "none"; }
     const [, top, subs] = rule;
     const topEl = tops.get(top);

@@ -404,15 +404,15 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     return picked > 0;
   }
   // État Vinted → libellés des autres sites (Beebs, Opla, Leboncoin).
+  // Règle d'Ivan (09/12/2026) : jamais « Neuf » (ni « comme neuf »). Neuf ou très bon état → « Très bon état »,
+  // sinon « Bon état » ; Facebook n'a pas de « très bon état » : « D'occasion - bon état ».
+  const GOOD = ["tres bon etat", "excellent etat", "d'occasion - bon etat", "bon etat"];
   const COND_WORDS = [
-    [/neuf avec etiquette|new with tags/, ["neuf avec etiquette", "neuf avec etiquettes", "etat neuf", "neuf"]],
-    [/neuf sans etiquette|new without tags/, ["neuf sans etiquette", "neuf sans etiquettes", "etat neuf", "comme neuf", "neuf"]],
-    [/tres bon etat|very good/, ["tres bon etat", "excellent etat", "comme neuf", "d'occasion - comme neuf"]],
+    [/neuf|new|tres bon etat|very good|excellent/, GOOD],
     [/bon etat|good/, ["bon etat", "d'occasion - bon etat"]],
     [/satisfaisant|satisfactory/, ["satisfaisant", "etat satisfaisant", "correct", "etat correct", "etat moyen", "d'occasion - assez bon etat"]],
-    [/^(neuf|neuve|new|etat neuf)$/, ["etat neuf", "neuf avec etiquette", "neuf sans etiquette", "neuf"]],
   ];
-  const condWords = (v) => COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || [pnorm(v), `etat ${pnorm(v)}`];
+  const condWords = (v) => (COND_WORDS.find(([re]) => re.test(pnorm(v)))?.[1] || GOOD).filter((w) => !/neuf/.test(w));
   /** Adresse (Beebs…) : celle enregistrée dans AliEdge (Compte), puis la première suggestion du site. */
   async function fillAddress(addr) {
     if (!addr) return false;
@@ -429,16 +429,15 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   // État et taille : l'état Vinted traduit vers les libellés courants (Beebs, Opla), puis choisi dans la liste
   // du site (menu <select>, ou boutons / cases à cocher affichés sous le titre « État » / « Taille »).
   const norm = (t) => clean(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  // Jamais « Neuf » ni « comme neuf » (règle d'Ivan du 09/12/2026) : neuf ou très bon état → « Très bon état ».
   const CONDITIONS = [
-    [/neuf avec etiquette|new with tags|^6$/, ["neuf avec etiquette", "neuf avec etiquettes", "neuf (avec etiquette)", "neuf"]],
-    [/neuf sans etiquette|new without tags|^1$/, ["neuf sans etiquette", "neuf sans etiquettes", "comme neuf", "jamais porte", "neuf"]],
-    [/tres bon etat|very good|^2$/, ["tres bon etat", "excellent etat", "comme neuf"]],
+    [/neuf|new|tres bon etat|very good|^[126]$/, ["tres bon etat", "excellent etat", "bon etat"]],
     [/bon etat|good|^3$/, ["bon etat", "etat correct"]],
     [/satisfaisant|satisfactory|^4$/, ["satisfaisant", "etat correct", "etat moyen", "usage"]],
   ];
   function conditionWords(v) {
     const n = norm(v);
-    return CONDITIONS.find(([re]) => re.test(n))?.[1] || (n ? [n] : []);
+    return (CONDITIONS.find(([re]) => re.test(n))?.[1] || (n ? [n] : [])).filter((w) => !/neuf/.test(w));
   }
   const clickable = 'button, [role="option"], [role="radio"], [role="button"], label, li, span, div';
   function choose(kind, words) {
@@ -532,7 +531,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/rangement|boite|panier/, "Storage and organisation"], [/decoration|deco|noel|creche|bougie|vase|cadre|maison/, "Home accessories"],
     [/livre|roman|bd\b|manga/, "Books"], [/magazine/, "Magazines"], [/vinyle|cd\b/, "CDs and vinyl"], [/parfum/, "Fragrance"], [/maquillage/, "Makeup"], [/coque/, "Phone cases"],
   ];
-  const DEPOP_COND = [[/neuf avec/, "Brand new"], [/neuf sans|comme neuf/, "Like new"], [/tres bon/, "Used - Excellent"], [/bon etat/, "Used - Good"], [/satisfaisant|correct|use/, "Used - Fair"]];
+  const DEPOP_COND = [[/neuf|tres bon/, "Used - Excellent"], [/bon etat/, "Used - Good"], [/satisfaisant|correct|use/, "Used - Fair"]];
   const DEPOP_COLOR = [[/noir/, "Black"], [/gris/, "Grey"], [/blanc/, "White"], [/marron|chocolat/, "Brown"], [/beige|camel/, "Tan"], [/creme|ecru/, "Cream"], [/jaune|moutarde/, "Yellow"], [/bordeaux/, "Burgundy"], [/rouge/, "Red"], [/orange|corail/, "Orange"], [/rose/, "Pink"], [/violet|mauve|lila/, "Purple"], [/marine/, "Navy"], [/bleu|turquoise/, "Blue"], [/kaki/, "Khaki"], [/vert/, "Green"], [/multi/, "Multi"], [/argent/, "Silver"], [/dore|or\b/, "Gold"]];
   function depopSection(text) {
     if (/\b(enfant|bebe|fille|garcon|kids?)\b/.test(text)) return "Kids";
