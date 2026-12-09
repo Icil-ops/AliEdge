@@ -1,6 +1,6 @@
 {
-  "version": "3.8.32",
-  "notes": "État de l'article : AliEdge ne met plus jamais « Neuf » (Leboncoin, Facebook, Beebs, Opla, Depop) : « Très bon état » ou « Bon état ». Leboncoin : catégorie trouvée aussi d'après la description, et les fiches rédigées dans une autre langue arrivent en français.",
+  "version": "3.8.33",
+  "notes": "Leboncoin, Facebook, Beebs et Opla depuis Barapics : AliEdge reprend l'annonce rédigée dans ton compte Barapics (même titre, même texte, même prix conseillé), sans la réécrire. Jusqu'à 150 articles listés. L'état n'est jamais « Neuf ».",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-09",
   "minVersion": "3.0.0"

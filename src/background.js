@@ -1240,7 +1240,12 @@ async function bpArticles({ cursor = 0, source = "" } = {}) {
     await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: true, list: [...prev, ...list] } });
     return { source: "vinpic", next: vp.next ?? null, total: vp.total || list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Fiche sans titre", supplierPrice: a.supplierPrice, suggested: a.suggested, at: a.at, count: a.photos.length, thumbs: a.photos.slice(0, 3), posted: !!posted[`bp:${a.key}`], postedOn: a.postedOn })) };
   }
-  const rows = await sb.select("generations", "select=id,product_url,product_title,product_price,image_path,favorite,created_at&order=created_at.desc&limit=600");
+  const [rows, saved] = await Promise.all([
+    sb.select("generations", "select=id,product_url,product_title,product_price,image_path,favorite,created_at&order=created_at.desc&limit=1500"),
+    // Annonces rédigées dans Barapics (même compte) : reprises telles quelles, sans nouvelle rédaction.
+    sb.select("article_listings", "select=article_key,title,description,price,brand,size,condition,colors,material,category&order=updated_at.desc&limit=1000").catch(() => []),
+  ]);
+  const listings = new Map((Array.isArray(saved) ? saved : []).map((x) => [String(x.article_key), x]));
   const map = new Map();
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r.image_path) continue;
@@ -1248,15 +1253,20 @@ async function bpArticles({ cursor = 0, source = "" } = {}) {
     const t0 = String(r.product_title || "").trim();
     const key = String(String(r.product_url || "").trim() || (t0 && t0 !== "Article" ? t0 : r.id)).slice(0, 600);
     let a = map.get(key);
-    if (!a) { a = { key, title: String(r.product_title || "").trim().slice(0, 200), url: /^https:\/\//.test(r.product_url || "") ? r.product_url : null, supplierPrice: r.product_price || null, at: r.created_at, paths: [] }; map.set(key, a); }
+    if (!a) {
+      const sl = listings.get(key);
+      a = { key, title: String((t0 && t0 !== "Article" ? t0 : sl?.title) || t0).slice(0, 200), url: /^https:\/\//.test(r.product_url || "") ? r.product_url : null, supplierPrice: r.product_price || null, at: r.created_at, paths: [],
+        ...(sl ? { listing: { title: sl.title, description: sl.description, price: Number(sl.price) || null, brand: sl.brand, size: sl.size, condition: sl.condition, colors: sl.colors || [], material: sl.material, category: sl.category } } : {}) };
+      map.set(key, a);
+    }
     if (r.favorite) a.paths.unshift(r.image_path); else a.paths.push(r.image_path);
   }
-  const list = [...map.values()].slice(0, 60).map((a) => ({ ...a, paths: a.paths.slice(0, 10) }));
+  const list = [...map.values()].slice(0, 150).map((a) => ({ ...a, paths: a.paths.slice(0, 10) }));
   const signed = list.length ? await sb.signUrls("photos", list.flatMap((a) => a.paths.slice(0, 3)), 6 * 3600).catch(() => ({})) : {};
   // Liste demandée par la galerie Barapics (admin compris) : gardée à part, sans toucher à la liste Vinpic de l'administrateur.
   if (source === "barapics") await chrome.storage.local.set({ ae_bp_gen: { at: Date.now(), list } });
   else await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: vp === "no" || cache?.admin === false ? false : null, list } });
-  return { source: "barapics", next: null, total: list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Article sans titre", supplierPrice: a.supplierPrice, suggested: suggestFromCost(a.supplierPrice), at: a.at, count: a.paths.length, thumbs: a.paths.slice(0, 3).map((p) => signed[p]).filter(Boolean), posted: !!posted[`bp:${a.key}`] })) };
+  return { source: "barapics", next: null, total: list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Article sans titre", supplierPrice: a.supplierPrice, suggested: (a.listing?.price ? Math.round(a.listing.price) : null) || suggestFromCost(a.supplierPrice), hasListing: !!a.listing, at: a.at, count: a.paths.length, thumbs: a.paths.slice(0, 3).map((p) => signed[p]).filter(Boolean), posted: !!posted[`bp:${a.key}`] })) };
 }
 /** Prix conseillé à partir du prix d'achat (« 7,90 € ») : environ 2,5 fois, arrondi à l'euro, 5 € minimum. Modifiable. */
 function suggestFromCost(v) {
@@ -1273,14 +1283,16 @@ function lbcText(desc) {
       .replace(/^(\P{L}*)(\p{Ll})/u, (m, a, b) => a + b.toUpperCase()))
     .join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
 }
+// Règle d'Ivan : jamais « Neuf » comme état d'annonce (neuf ou inconnu → « Très bon état »).
+const safeCondition = (c) => { const v = String(c || "").trim(); return !v || /neuf|new/i.test(v) ? "Très bon état" : v; };
 const cleanTitle = (t) => String(t || "").replace(/\s+/g, " ").replace(/^\d+\s*(pcs?|pi[eè]ces?)\s*/i, "").trim().slice(0, 70);
 async function listingFromBarapics({ key, price }) {
   if (/^vp:\d+$/.test(key)) {
     const f = await barapics({ action: "vinpic:fiche", id: Number(key.slice(3)) });
     if (!(f?.photos || []).length) throw err("Photos Vinpic indisponibles pour cette fiche.");
-    const title = cleanTitle(f.title) || "Article neuf";
+    const title = cleanTitle(f.title) || "Article";
     return {
-      bpKey: key, title, description: lbcText(f.description) || `${title}\nArticle neuf.`, price: Number(price) > 0 ? Math.round(Number(price)) : (f.price ? Math.round(f.price) : null),
+      bpKey: key, title, description: lbcText(f.description) || title, price: Number(price) > 0 ? Math.round(Number(price)) : (f.price ? Math.round(f.price) : null),
       brand: f.brand && !/^sans marque|no brand/i.test(f.brand) ? f.brand : null, condition: null, photos: f.photos.slice(0, 10), from: "barapics",
     };
   }
@@ -1290,14 +1302,24 @@ async function listingFromBarapics({ key, price }) {
   const signed = await sb.signUrls("photos", a.paths, 24 * 3600);
   const photos = a.paths.map((p) => signed[p]).filter(Boolean);
   if (!photos.length) throw err("Photos Barapics indisponibles pour cet article.");
+  // Annonce déjà rédigée dans Barapics : la même, sans nouvelle rédaction.
+  if (a.listing?.title && a.listing?.description) {
+    const sl = a.listing;
+    const title = cleanTitle(sl.title) || cleanTitle(a.title) || "Article";
+    return {
+      bpKey: key, title, description: lbcText(sl.description) || title, price: Number(price) > 0 ? Math.round(Number(price)) : (sl.price ? Math.round(sl.price) : null),
+      brand: sl.brand && !/^sans marque|no brand/i.test(sl.brand) ? sl.brand : null, size: sl.size || null,
+      condition: safeCondition(sl.condition), colors: sl.colors || [], material: sl.material || null, photos, from: "barapics", fromStudio: true,
+    };
+  }
   let w = null;
   try { w = await barapics({ action: "listing", title: (a.title || "Article").slice(0, 500), description: "", images: photos.slice(0, 6), ...(a.supplierPrice ? { supplierPrice: String(a.supplierPrice).slice(0, 50) } : {}) }); } catch { /* rédaction indisponible : annonce simple */ }
-  const title = cleanTitle(w?.title || a.title) || "Article neuf";
-  const description = String(w?.description || `${title}\nArticle neuf, jamais utilisé.\nEnvoi rapide et soigné. N'hésite pas si tu as une question.`).trim();
+  const title = cleanTitle(w?.title || a.title) || "Article";
+  const description = String(w?.description || `${title}\nTrès bon état.\nEnvoi rapide et soigné. N'hésite pas si tu as une question.`).trim();
   return {
     bpKey: key, title, description, price: Number(price) > 0 ? Math.round(Number(price)) : (w?.price || null),
     brand: w?.brand && !/^sans marque|no brand/i.test(w.brand) ? w.brand : null, size: w?.size || null,
-    condition: w?.condition || "Neuf sans étiquette", colors: w?.colors || [], material: w?.material || null, photos, from: "barapics",
+    condition: safeCondition(w?.condition), colors: w?.colors || [], material: w?.material || null, photos, from: "barapics",
   };
 }
 // Annonce suivante préparée pendant que le membre relit la courante : le passage à la suivante est immédiat.

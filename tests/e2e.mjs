@@ -150,6 +150,10 @@ await ctx.route("**/*", async (route) => {
     // Photos Barapics du membre (même compte) : 2 articles, photos privées lues par adresse signée.
     if (url.pathname === "/rest/v1/aliedge_lbc_posts" && req.method() === "DELETE") { const k = decodeURIComponent((url.search.match(/item_key=eq\.([^&]+)/) || [])[1] || ""); for (let i = lbcPosts.length - 1; i >= 0; i--) if (lbcPosts[i].item_key === k) lbcPosts.splice(i, 1); return route.fulfill({ status: 204, body: "" }); }
     if (url.pathname === "/rest/v1/aliedge_lbc_posts") { if (req.method() === "POST") lbcPosts.push(JSON.parse(req.postData() || "{}")); return route.fulfill({ status: req.method() === "POST" ? 201 : 200, json: req.method() === "POST" ? null : lbcPosts.map((p) => ({ item_key: p.item_key })) }); }
+    // Annonce rédigée dans Barapics pour le sac (même compte) : reprise telle quelle par AliEdge.
+    if (url.pathname === "/rest/v1/article_listings") return route.fulfill({ json: [
+      { article_key: "https://www.shein.com/sac-p-9.html", title: "Sac matelassé noir chaîne dorée", description: "Sac bandoulière matelassé noir, chaîne dorée.\nTrès pratique au quotidien.\n#sac #matelasse", price: 22, brand: "Sans marque", size: "Taille unique", condition: "Neuf avec étiquette", colors: ["Noir"], material: "Simili cuir", category: "Femmes > Sacs" },
+    ] });
     if (url.pathname === "/rest/v1/generations") return route.fulfill({ json: [
       { id: "g1", product_url: "https://www.temu.com/fr/lampe-g-601.html", product_title: "1 pcs Lampe de chevet LED tactile", product_price: "7,90 €", image_path: "u1/a1.jpg", favorite: false, created_at: new Date().toISOString() },
       { id: "g2", product_url: "https://www.temu.com/fr/lampe-g-601.html", product_title: "1 pcs Lampe de chevet LED tactile", product_price: "7,90 €", image_path: "u1/a2.jpg", favorite: true, created_at: new Date().toISOString() },
@@ -1207,6 +1211,17 @@ async function extTab(before, flowUrl, finalRe) {
   check("Barapics → Leboncoin : articles listés, prix seul à indiquer, annonce rédigée et dépôt rempli", rows === 2 && disabledBefore === true && checked && barapicsCalls.includes("listing") && filled.t === "Lampe de chevet LED tactile" && /3 intensités/.test(filled.d || "") && filled.p === "22" && (listing.photos || []).length === 2 && listing.queue?.total === 1, JSON.stringify({ rows, disabledBefore, checked, filled, photos: (listing.photos || []).length, q: listing.queue, dep: dep?.url() || null, lres, bp: barapicsCalls.includes("listing") }).slice(0, 600));
   await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
   await dep?.close();
+  // Article dont l'annonce a été rédigée dans Barapics : même texte (hashtags retirés), jamais « Neuf », aucune nouvelle rédaction.
+  {
+    const callsBefore = barapicsCalls.filter((c) => c === "listing").length;
+    const beforeSac = new Set(ctx.pages());
+    await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:queueBarapics", items: [{ key: "https://www.shein.com/sac-p-9.html", price: 22 }] }));
+    const dep2 = await extTab(beforeSac, "https://www.leboncoin.fr/deposer-une-annonce", /leboncoin\.fr\/deposer-une-annonce/);
+    const l2 = (await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:listing" })))?.data || {};
+    check("Barapics → Leboncoin : annonce rédigée dans Barapics reprise telle quelle (titre, texte sans hashtags, prix, très bon état)", l2.title === "Sac matelassé noir chaîne dorée" && /chaîne dorée/.test(l2.description || "") && !/#/.test(l2.description || "") && l2.price === 22 && !/neuf/i.test(l2.condition || "") && barapicsCalls.filter((c) => c === "listing").length === callsBefore, JSON.stringify({ t: l2.title, p: l2.price, c: l2.condition, d: l2.description }));
+    await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
+    await dep2?.close();
+  }
   await bp.close();
 }
 
