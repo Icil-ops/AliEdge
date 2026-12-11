@@ -25,7 +25,6 @@
     } catch { /* hors ligne ou extension rechargée */ }
   }
 
-  // Le bouton « + Concurrent » est posé par competitors.js, à côté du pseudo.
   setTimeout(run, 2000);
   let last = location.pathname;
   setInterval(() => {

@@ -1393,7 +1393,7 @@ async function lbcOpen(listing) {
   chrome.tabs.create({ url: on ? LBC_DEPOSIT : chrome.runtime.getURL("app/app.html?mode=tab#/analyse") });
   return { enabled: on };
 }
-const LBC_JS = ["src/i18n/en.js", "src/content/i18n-start.js", "src/content/harvest-lbc.js", "src/content/lbc-competitors.js", "src/content/lbc-tools.js"];
+const LBC_JS = ["src/i18n/en.js", "src/content/i18n-start.js", "src/content/harvest-lbc.js", "src/content/lbc-tools.js"];
 async function lbcEnabled() {
   try { if (!(await chrome.permissions.contains({ origins: LBC_ORIGINS }))) return false; } catch { return false; }
   return (await getSettings()).lbc !== false;
@@ -2310,7 +2310,7 @@ const handlers = {
   "tracker:items": async ({ id }) => sb.rpc("aliedge_tracker_items", { _id: id }),
   "tracker:recap": async ({ id }) => sb.rpc("aliedge_competitor_recap", { _id: id }),
   "competitor:ids": async () => getCompetitorIds(),
-  // Vendeur d'une annonce déjà connue (bouton « + Concurrent » des cartes), lu dans la base commune.
+  // Vendeur d'une annonce déjà connue , lu dans la base commune.
   "competitor:sellerOf": async ({ itemId }) => {
     const id = Number(itemId);
     if (!Number.isSafeInteger(id) || id <= 0 || !(await sb.getSession())) return null;

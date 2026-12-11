@@ -198,7 +198,7 @@ function sellerHereCard() {
   if (s.own) return `<section class="card pad stack">${head}<p class="small muted">C'est ton propre compte : AliEdge ne garde aucune de tes annonces.</p></section>`;
   if (s.member) return `<section class="card pad stack">${head}<p class="small muted">Ce compte appartient à un membre AliEdge : ses annonces ne sont jamais gardées.</p></section>`;
   if (s.auth === false) return `<section class="card pad stack">${head}<p class="small muted">Connecte-toi pour voir les annonces de ce vendeur déjà repérées par la communauté.</p><a class="btn primary" href="#/compte">Se connecter</a></section>`;
-  if (!s.total) return `<section class="card pad stack">${head}<p class="small muted">Aucune ancienne annonce de ce vendeur dans la base pour l'instant. Ajoute-le en concurrent (« + Concurrent » à côté de son pseudo) : AliEdge relèvera ses ventes pendant 14 jours.</p></section>`;
+  if (!s.total) return `<section class="card pad stack">${head}<p class="small muted">Aucune ancienne annonce de ce vendeur dans la base pour l'instant. Ajoute-le dans l'onglet Concurrents (lien de son profil) : AliEdge relèvera ses ventes pendant 14 jours.</p></section>`;
   const items = (s.items || []).map((it) => {
     const sold = it.status === "sold";
     return `<a class="sale" href="${safeUrl(it.url)}" target="_blank" rel="noopener" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line, rgba(255,255,255,.08))">
@@ -1709,7 +1709,7 @@ function viewTrackers(trackers) {
   return `
     <section class="stack">
       <div class="row between"><h2>Concurrents</h2><span class="small muted">${rows ? (trackers || []).filter((t) => new Date(t.expires_at).getTime() > Date.now()).length : 0} / 30</span></div>
-      <p class="small muted">Colle le lien du profil Vinted d'un concurrent, ou clique sur « + Concurrent » à côté de son pseudo sur Vinted. Pendant 14 jours, chaque fois que toi ou un autre membre ouvrez son profil, AliEdge relève les annonces affichées et repère ses ventes (aucune requête à Vinted en arrière-plan). Ensuite le suivi s'arrête tout seul.</p>
+      <p class="small muted">Colle le lien du profil Vinted d'un concurrent. Pendant 14 jours, chaque fois que toi ou un autre membre ouvrez son profil, AliEdge relève les annonces affichées et repère ses ventes (aucune requête à Vinted en arrière-plan). Ensuite le suivi s'arrête tout seul.</p>
       <form id="trackform" class="row" style="gap:8px">
         <input class="input" id="trackurl" type="url" inputmode="url" placeholder="https://www.vinted.fr/member/123456-pseudo" aria-label="Lien du profil Vinted" style="flex:1">
         <button class="btn primary" type="submit">Suivre</button>
@@ -1933,7 +1933,7 @@ function viewLbcTrackers(rows, on) {
     <section class="stack" id="lbcsection" style="margin-top:22px">
       <div class="row between"><h2>Concurrents Leboncoin</h2><span class="small muted">${(rows || []).length} / 30</span></div>
       ${on ? `
-        <p class="small muted">Colle le lien du profil Leboncoin d'un concurrent, ou clique sur « + Concurrent » à côté de son nom sur Leboncoin. Ouvre sa page de temps en temps (bouton « Revoir ses annonces ») : les annonces disparues depuis ta dernière visite sont comptées comme ventes probables. AliEdge n'envoie aucune requête à Leboncoin à ta place.</p>
+        <p class="small muted">Colle le lien du profil Leboncoin d'un concurrent. Ouvre sa page de temps en temps (bouton « Revoir ses annonces ») : les annonces disparues depuis ta dernière visite sont comptées comme ventes probables. AliEdge n'envoie aucune requête à Leboncoin à ta place.</p>
         <form id="lbctrackform" class="row" style="gap:8px">
           <input class="input" id="lbctrackurl" type="url" inputmode="url" placeholder="https://www.leboncoin.fr/profile/…/offers" aria-label="Lien du profil Leboncoin" style="flex:1">
           <button class="btn primary" type="submit">Suivre</button>
@@ -1962,7 +1962,7 @@ function viewChannelTrackers(ch, rows, on) {
     <section class="stack" id="${ch}section" style="margin-top:22px">
       <div class="row between"><h2>Concurrents ${C.label}</h2><span class="small muted">${(rows || []).length} / 30</span></div>
       ${on ? `
-        <p class="small muted">Colle le lien de la ${C.shop} ${C.label} d'un concurrent, ou clique sur « + Concurrent » sur ${C.label} (sa ${C.shop} ou un de ses articles). Ouvre sa ${C.shop} de temps en temps : les annonces disparues depuis ta dernière visite sont comptées comme ventes probables.</p>
+        <p class="small muted">Colle le lien de la ${C.shop} ${C.label} d'un concurrent. Ouvre sa ${C.shop} de temps en temps : les annonces disparues depuis ta dernière visite sont comptées comme ventes probables.</p>
         <form class="row" data-chform="${ch}" style="gap:8px">
           <input class="input" type="url" inputmode="url" placeholder="${C.placeholder}" aria-label="Lien de la ${C.shop} ${C.label}" style="flex:1">
           <button class="btn primary" type="submit">Suivre</button>

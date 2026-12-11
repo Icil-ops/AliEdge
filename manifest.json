@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "AliEdge",
-  "version": "3.8.34",
+  "version": "3.8.35",
   "description": "__MSG_extDesc__",
   "minimum_chrome_version": "116",
   "icons": {
@@ -155,7 +155,6 @@
       "js": [
         "src/i18n/en.js",
         "src/content/i18n-start.js",
-        "src/content/competitors.js",
         "src/content/harvest.js"
       ],
       "run_at": "document_idle"

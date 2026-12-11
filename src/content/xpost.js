@@ -1,7 +1,7 @@
 // Canaux de vente en plus — Beebs et Opla (si activés, accès facultatif à chaque site) : outils AliEdge sur les
 // pages que le membre ouvre. AUCUNE requête vers ces sites : on lit seulement ce que la page affiche.
-// - Article : « Trouver le fournisseur » (Google Lens, AliExpress, Temu, Shein) et « + Concurrent » pour son vendeur.
-// - Boutique : « + Concurrent » ; boutique d'un concurrent suivi relevée (annonces disparues = ventes probables).
+// - Article : « Trouver le fournisseur » (Google Lens, AliExpress, Temu, Shein).
+// - Boutique : boutique d'un concurrent suivi relevée (annonces disparues = ventes probables).
 // - Vente : l'annonce préparée dans AliEdge (annonce Vinted du membre) est remplie automatiquement, photos
 //   comprises ; le membre vérifie et clique lui-même sur le bouton de mise en vente. En série, la suivante s'ouvre.
 // Liens fournisseur (AliExpress, Temu, Shein) ouverts par AliEdge : lien partenaire si l'option est active (même prix).
@@ -193,19 +193,12 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   function mountProduct(p) {
     const ui = shell("aliedge-beebs-tools", "AliEdge");
     if (!ui) return;
-    const on = p.sellerUid && tracked.has(p.sellerUid);
     ui.panel.innerHTML = `<h4>Trouver le fournisseur</h4>
       ${supplierLinks(p).map(([n, u]) => `<a class="row" href="${u}" target="_blank" rel="noopener noreferrer">${esc(n)}<span aria-hidden="true">↗</span></a>`).join("")}
-      ${p.sellerUid ? `<hr><button class="b ${on ? "" : "p"} wide" type="button" data-track>${on ? "✓ Concurrent suivi" : "+ Concurrent"}${p.sellerName ? ` · ${esc(p.sellerName)}` : ""}</button><p class="msg" data-tmsg></p>` : ""}`;
-    ui.panel.querySelector("[data-track]")?.addEventListener("click", async (e) => {
-      const b = e.currentTarget, isOn = tracked.has(p.sellerUid);
-      const r = await send({ type: isOn ? `${CH}:untrack` : `${CH}:track`, uid: p.sellerUid, label: p.sellerName });
-      if (r?.ok) { if (isOn) tracked.delete(p.sellerUid); else tracked.add(p.sellerUid); b.textContent = tracked.has(p.sellerUid) ? "✓ Concurrent suivi" : "+ Concurrent"; b.classList.toggle("p", !tracked.has(p.sellerUid)); ui.panel.querySelector("[data-tmsg]").textContent = tracked.has(p.sellerUid) ? `Ouvre sa ${S.shop} de temps en temps : AliEdge repère ce qu'il vend.` : ""; }
-      else ui.panel.querySelector("[data-tmsg]").textContent = r?.error || "Ouvre AliEdge et réessaie.";
-    });
+`;
   }
 
-  // ───────── Dressing : bouton « + Concurrent » et relevé des annonces d'un concurrent suivi
+  // ───────── Dressing : relevé des annonces d'un concurrent déjà suivi (plus de bouton « + Concurrent » sur les sites)
   function readDressing() {
     const items = new Map();
     for (const a of document.querySelectorAll(S.itemLink)) {
@@ -222,27 +215,6 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 300;
     const complete = total != null ? list.length >= total : (atBottom || list.length < 12);
     return { items: list, total, complete };
-  }
-  function mountDressingButton(uid) {
-    const h = document.querySelector("h1") || [...document.querySelectorAll("p, span, div")].find((e) => e.children.length === 0 && /^[A-ZÀ-Ý].{1,40}\.$/.test(clean(e.textContent)));
-    if (!h || document.querySelector(".aliedge-beebs-competitor")) return;
-    const name = clean(document.title.replace(/^Dressing de\s*/i, "").replace(/\s+sur Opla.*$/i, "")) || clean(h.textContent).replace(/^Boutique de\s*/i, "");
-    const host = document.createElement("span");
-    host.className = "aliedge-beebs-competitor";
-    host.style.cssText = "display:inline-flex;margin-left:8px;vertical-align:middle";
-    const root = host.attachShadow({ mode: "closed" });
-    globalThis.__aeAffClicks(root);
-    root.innerHTML = `<style>button{all:unset;cursor:pointer;padding:4px 10px;border-radius:999px;background:#6d3bff;color:#fff;font:600 12px/1.2 ui-sans-serif,system-ui,sans-serif}button.ok{background:#0fa968}</style><button type="button"></button>`;
-    const btn = root.querySelector("button");
-    const paint = () => { const on = tracked.has(uid); btn.className = on ? "ok" : ""; btn.textContent = on ? "✓ Concurrent suivi" : "+ Concurrent"; };
-    paint();
-    btn.addEventListener("click", async (e) => {
-      e.preventDefault(); e.stopPropagation();
-      const on = tracked.has(uid);
-      const r = await send({ type: on ? `${CH}:untrack` : `${CH}:track`, uid, label: name });
-      if (r?.ok) { if (on) tracked.delete(uid); else { tracked.add(uid); reportDressing(uid); } paint(); }
-    });
-    h.insertAdjacentElement(h.tagName === "H1" ? "beforeend" : "afterend", host);
   }
   let lastReport = "";
   function reportDressing(uid) {
@@ -766,7 +738,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (fresh && isSellForm()) mountSell(l);
     const pid = productId(), uid = dressingId();
     if (pid) { const p = readProduct(); if (p) mountProduct(p); }
-    if (uid) { mountDressingButton(uid); reportDressing(uid); }
+    if (uid) reportDressing(uid);
   }
   // Boutique d'un concurrent suivi : relevée aussi quand le membre arrive en bas de la page (tout est chargé).
   let scrollT = null;

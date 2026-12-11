@@ -1,6 +1,6 @@
 {
-  "version": "3.8.34",
-  "notes": "Nouvel onglet Gestion : ventes et marges (CA, panier moyen, bénéfice), stock par lot avec ROI, dressing (ce qui n'est pas encore partout), bordereaux A4 → étiquettes 10×15, prix par site et journal des publications. Nouveaux sites : eBay, Vestiaire, Grailed et 2ememain.",
+  "version": "3.8.35",
+  "notes": "Plus de bouton « + Concurrent » sur Vinted, Leboncoin, Beebs et Opla : tes concurrents s'ajoutent dans l'onglet Concurrents. Onglet Gestion : ventes et marges, stock par lot, dressing, bordereaux 10×15, prix par site.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-11",
   "minVersion": "3.0.0"
