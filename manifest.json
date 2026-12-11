@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "AliEdge",
-  "version": "3.8.33",
+  "version": "3.8.34",
   "description": "__MSG_extDesc__",
   "minimum_chrome_version": "116",
   "icons": {
@@ -205,6 +205,11 @@
     "https://www.opla.co/*",
     "https://opla.co/*",
     "https://www.depop.com/*",
-    "https://depop.com/*"
+    "https://depop.com/*",
+    "https://www.ebay.fr/*",
+    "https://fr.vestiairecollective.com/*",
+    "https://www.vestiairecollective.com/*",
+    "https://www.grailed.com/*",
+    "https://www.2ememain.be/*"
   ]
 }

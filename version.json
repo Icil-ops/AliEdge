@@ -1,7 +1,7 @@
 {
-  "version": "3.8.33",
-  "notes": "Leboncoin, Facebook, Beebs et Opla depuis Barapics : AliEdge reprend l'annonce rédigée dans ton compte Barapics (même titre, même texte, même prix conseillé), sans la réécrire. Jusqu'à 150 articles listés. L'état n'est jamais « Neuf ».",
+  "version": "3.8.34",
+  "notes": "Nouvel onglet Gestion : ventes et marges (CA, panier moyen, bénéfice), stock par lot avec ROI, dressing (ce qui n'est pas encore partout), bordereaux A4 → étiquettes 10×15, prix par site et journal des publications. Nouveaux sites : eBay, Vestiaire, Grailed et 2ememain.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-09",
+  "releaseDate": "2026-12-11",
   "minVersion": "3.0.0"
 }

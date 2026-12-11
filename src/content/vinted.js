@@ -271,7 +271,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     stack.className = "stack";
     stack.append(
       pill("Reposter partout", "all", () => chrome.runtime.sendMessage({ type: "xpost:all", listing: fresh() }).catch(() => {})),
-      ...[["beebs", "Beebs"], ["opla", "Opla"], ["lbc", "Leboncoin"], ["depop", "Depop"], ["facebook", "Facebook"]].map(([ch, label]) =>
+      ...[["beebs", "Beebs"], ["opla", "Opla"], ["lbc", "Leboncoin"], ["depop", "Depop"], ["facebook", "Facebook"], ["ebay", "eBay"], ["vestiaire", "Vestiaire"], ["grailed", "Grailed"], ["deuxiememain", "2ememain"]].map(([ch, label]) =>
         pill(`${done(ch) ? "✓ " : ""}Reposter sur ${label}`, done(ch) ? "done" : "", () => chrome.runtime.sendMessage({ type: `${ch}:open`, listing: fresh() }).catch(() => {}))),
     );
     mountedRoot?.querySelector(".btn")?.before(stack);

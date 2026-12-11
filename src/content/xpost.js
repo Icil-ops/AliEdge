@@ -49,6 +49,15 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     sellerLink: "a[data-ae-never]", sellerId: /(?!)/, itemLink: "a[data-ae-never]", itemId: /(?!)/,
     total: () => null, sellPage: () => /^\/(?:[a-z]{2}\/)?products\/create/.test(location.pathname), sellUrl: "/products/create/?ae=sell",
   };
+  // Sites en plus (déc. 2026) : remplissage du formulaire de vente seulement, comme Facebook (aucune lecture des boutiques).
+  const fillOnlySite = (host, label, sell, sellUrl) => ({
+    host, label, shop: "boutique", home: "/", product: /(?!)/, shopPage: /(?!)/, sellerLink: "a[data-ae-never]", sellerId: /(?!)/,
+    itemLink: "a[data-ae-never]", itemId: /(?!)/, total: () => null, sellPage: () => sell.test(location.pathname), sellUrl,
+  });
+  SITES.ebay = fillOnlySite(/(^|\.)ebay\.fr$/, "eBay", /^\/(sl\/|lstng)/, "/sl/sell?ae=sell");
+  SITES.vestiaire = fillOnlySite(/(^|\.)vestiairecollective\.com$/, "Vestiaire", /\/(tyt|sell|deposit|depot)\b/, "/tyt/?ae=sell");
+  SITES.grailed = fillOnlySite(/(^|\.)grailed\.com$/, "Grailed", /^\/sell\b/, "/sell/new?ae=sell");
+  SITES.deuxiememain = fillOnlySite(/(^|\.)2ememain\.be$/, "2ememain", /^\/plaats\b/, "/plaats?ae=sell");
   const CH = Object.keys(SITES).find((k) => SITES[k].host.test(location.hostname));
   if (!CH) return;
   const S = SITES[CH];
@@ -250,14 +259,14 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   function field(kind) {
     const all = [...document.querySelectorAll("input, textarea")].filter(visibleField);
     const label = (el) => `${el.name} ${el.id} ${el.placeholder} ${el.getAttribute("aria-label") || ""} ${el.closest("label")?.textContent || ""} ${document.querySelector(`label[for="${el.id}"]`)?.textContent || ""}`.toLowerCase();
-    if (kind === "title") return all.find((el) => el.tagName === "INPUT" && /titre|title|nom de l.article/.test(label(el)));
-    if (kind === "body") return all.find((el) => el.tagName === "TEXTAREA") || all.find((el) => /description/.test(label(el)));
-    if (kind === "price") return all.find((el) => el.tagName === "INPUT" && /prix|price/.test(label(el)));
+    if (kind === "title") return all.find((el) => el.tagName === "INPUT" && /titre|title|titel|nom de l.article/.test(label(el)));
+    if (kind === "body") return all.find((el) => el.tagName === "TEXTAREA") || all.find((el) => /description|omschrijving|beschrijving/.test(label(el)));
+    if (kind === "price") return all.find((el) => el.tagName === "INPUT" && /prix|price|prijs/.test(label(el)));
     if (kind === "brand") return all.find((el) => el.tagName === "INPUT" && /marque|brand/.test(label(el)));
     return null;
   }
   // Champ repéré par le titre affiché au-dessus ou à côté (« Titre », « Prix (€) »…) quand il n'a pas de vrai <label>.
-  const FIELD_HEAD = { title: /^(titre|title)\b/, body: /^description\b/, price: /^prix\b/, brand: /^marque\b/ };
+  const FIELD_HEAD = { title: /^(titre|title|titel)\b/, body: /^(description|omschrijving|beschrijving)\b/, price: /^(prix|price|prijs)\b/, brand: /^(marque|brand|merk)\b/ };
   function fieldNear(kind) {
     const re = FIELD_HEAD[kind];
     if (!re) return null;

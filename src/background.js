@@ -2,7 +2,7 @@
 import { DEFAULT_SETTINGS, MARKETS, SITE_URL } from "./config.js";
 import * as sb from "./lib/supabase.js";
 import * as vinted from "./lib/vinted.js";
-import { analyse, toEur, parsePrice, round2 } from "./lib/pricing.js";
+import { analyse, toEur, parsePrice, round2, priceForChannel } from "./lib/pricing.js";
 import { buildQuery, guessCategory, LBC_CATS } from "./lib/text.js";
 import { extractProduct, detectPlatform, sourceIdFromUrl, canonicalUrl } from "./lib/extract.js";
 import { tourHandlers, TOUR_CONTENT_TYPES } from "./tour.js";
@@ -27,12 +27,54 @@ async function setSettings(patch) {
   const next = { ...(await getSettings()), ...patch };
   if (!MARKETS[next.market]) next.market = "fr";
   next.costPerSale = Math.max(0, Math.min(50, Number(next.costPerSale) || 0));
+  next.priceRules = cleanPriceRules(next.priceRules);
   await chrome.storage.local.set({ [SETTINGS_KEY]: next });
   await syncAlarms(next);
   if ("lbc" in patch) await syncLbcScript().catch(() => {});
   for (const ch of Object.keys(CHANNELS)) if (ch in patch) await syncChannelScript(ch).catch(() => {});
   if ("fbRelance" in patch || "facebook" in patch) await syncFbRelance().catch(() => {});
   return next;
+}
+
+
+// ───────── Prix par plateforme (réglé dans Gestion) : le prix Vinted est ajusté pour chaque site au moment de reposter
+// (ex. +10 % et +2 € de port sur eBay). Seulement les annonces reprises de Vinted : un prix saisi à la main n'est jamais modifié.
+function cleanPriceRules(r) {
+  const out = {};
+  for (const [ch, v] of Object.entries(r && typeof r === "object" ? r : {})) {
+    if (!/^[a-z]{2,20}$/.test(ch)) continue;
+    const pct = Math.max(-50, Math.min(200, Math.round((Number(v?.pct) || 0) * 10) / 10));
+    const add = Math.max(-100, Math.min(500, Math.round((Number(v?.add) || 0) * 100) / 100));
+    if (pct || add) out[ch] = { pct, add };
+  }
+  return out;
+}
+async function applyPriceRule(ch, listing) {
+  if (!listing || !listing.vintedId || listing.basePrice != null) return listing;
+  const rule = (await getSettings()).priceRules?.[ch];
+  if (!rule) return listing;
+  return { ...listing, basePrice: listing.price, price: priceForChannel(listing.price, rule) };
+}
+
+function cleanGestion(row, kind) {
+  const str = (v, n) => { const t = String(v ?? "").trim().slice(0, n); return t || null; };
+  const num = (v) => { const x = Math.round(Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")) * 100) / 100; return Number.isFinite(x) && x >= 0 && x < 100000 ? x : 0; };
+  const id = /^[0-9a-f-]{36}$/.test(String(row?.id)) ? row.id : crypto.randomUUID();
+  const title = str(row?.title, 200);
+  if (!title) throw err("Indique le nom de l'article.");
+  if (kind === "stock") return { id, title, sku: str(row.sku, 60), lot: str(row.lot, 80), supplier: str(row.supplier, 300), qty: Math.max(0, Math.min(100000, Math.round(Number(row.qty) || 0))), unit_cost: num(row.unit_cost), note: str(row.note, 500), updated_at: new Date().toISOString() };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(row.sold_at)) ? row.sold_at : new Date().toISOString().slice(0, 10);
+  const price = num(row.price);
+  if (!(price > 0)) throw err("Indique le prix de vente.");
+  return { id, title, sold_at: date, platform: str(row.platform, 30) || "vinted", stock_id: /^[0-9a-f-]{36}$/.test(String(row.stock_id)) ? row.stock_id : null, lot: str(row.lot, 80), price, fees: num(row.fees), shipping: num(row.shipping), cost: num(row.cost), note: str(row.note, 500) };
+}
+// ───────── Journal des publications (sur cet ordinateur) : chaque annonce marquée « publiée » sur un site.
+async function journalAdd(ch, l) {
+  try {
+    const { ae_journal: j = [] } = await chrome.storage.local.get("ae_journal");
+    j.unshift({ at: Date.now(), ch, title: String(l?.title || "").slice(0, 120), price: Number(l?.price) > 0 ? Number(l.price) : null, photo: (l?.photos || [])[0] || null, key: l?.vintedId ? String(l.vintedId) : l?.bpKey ? `bp:${String(l.bpKey).slice(0, 80)}` : null });
+    await chrome.storage.local.set({ ae_journal: j.slice(0, 400) });
+  } catch { /* journal facultatif */ }
 }
 
 async function syncAlarms(settings) {
@@ -1202,6 +1244,7 @@ async function reportCards({ items }) {
 const LBC_ORIGINS = ["https://www.leboncoin.fr/*"];
 const LBC_DEPOSIT = "https://www.leboncoin.fr/deposer-une-annonce";
 async function saveLbcListing(listing) {
+  listing = await applyPriceRule("lbc", listing);
   if (listing && !listing.category) listing.category = (LBC_CATS.find(([re]) => re.test(listing.title || "")) || [null, null])[1];
   if (listing) listing.photos = (listing.photos || []).filter((u) => /^https:\/\//.test(String(u))).slice(0, 10);
   await chrome.storage.local.set({ ae_lbc_listing: listing ? { ...listing, at: Date.now() } : null });
@@ -1210,6 +1253,7 @@ async function markLbcPosted(vintedId, l = null) {
   const p = (await chrome.storage.local.get("ae_lbc_posted")).ae_lbc_posted || {};
   p[vintedId] = Date.now();
   await chrome.storage.local.set({ ae_lbc_posted: p });
+  await journalAdd("lbc", l || { vintedId });
   // Fiches Vinpic / photos Barapics : gardé aussi sur le compte, pour la page web et les autres ordinateurs.
   if (String(vintedId).startsWith("bp:")) {
     return sb.insert("aliedge_lbc_posts", { item_key: String(vintedId).slice(3, 603), price: Number(l?.price) > 0 ? Math.round(Number(l.price)) : null, title: l?.title ? String(l.title).slice(0, 200) : null }, true).catch((e) => noteError("lbc:posted", e));
@@ -1438,6 +1482,11 @@ const CHANNELS = {
   // Depop : remplissage du formulaire de vente (une annonce ou en série), outils fournisseur sur les articles.
   depop: { label: "Depop", origins: ["https://www.depop.com/*", "https://depop.com/*"], uid: /^[A-Za-z0-9._-]{2,40}$/, sell: "https://www.depop.com/products/create/?ae=sell", shop: "boutique", fillOnly: true },
   facebook: { label: "Facebook", origins: ["https://www.facebook.com/*"], matches: ["https://www.facebook.com/marketplace/*"], uid: /^\d{5,25}$/, sell: "https://www.facebook.com/marketplace/create/item?ae=sell", shop: "page", fillOnly: true },
+  // Sites en plus (déc. 2026) : formulaire de vente rempli par AliEdge, le membre publie.
+  ebay: { label: "eBay", origins: ["https://www.ebay.fr/*"], matches: ["https://www.ebay.fr/sl/*", "https://www.ebay.fr/lstng*"], uid: /^[A-Za-z0-9._-]{2,64}$/, sell: "https://www.ebay.fr/sl/sell?ae=sell", shop: "boutique", fillOnly: true },
+  vestiaire: { label: "Vestiaire", origins: ["https://fr.vestiairecollective.com/*", "https://www.vestiairecollective.com/*"], uid: /^\d{2,20}$/, sell: "https://fr.vestiairecollective.com/tyt/?ae=sell", shop: "boutique", fillOnly: true },
+  grailed: { label: "Grailed", origins: ["https://www.grailed.com/*"], uid: /^[A-Za-z0-9._-]{2,64}$/, sell: "https://www.grailed.com/sell/new?ae=sell", shop: "boutique", fillOnly: true },
+  deuxiememain: { label: "2ememain", origins: ["https://www.2ememain.be/*"], uid: /^\d{2,20}$/, sell: "https://www.2ememain.be/plaats?ae=sell", shop: "boutique", fillOnly: true },
 };
 const XPOST_JS = ["src/i18n/en.js", "src/content/i18n-start.js", "src/content/xpost.js"];
 const err = (message, code = "invalid") => Object.assign(new Error(message), { code });
@@ -1515,6 +1564,7 @@ function channelHandlers(ch) {
     return { uid, label: t.label || null, added: t.added, last_visit_at: t.lastVisit || null, active_count: Object.keys(t.items || {}).length, gone_30d: gone.length, amount_30d: Math.round(gone.reduce((a, g) => a + (Number(g.price) || 0), 0) * 100) / 100 };
   };
   const saveListing = async (listing) => {
+    listing = await applyPriceRule(ch, listing);
     if (listing) listing.photos = (listing.photos || []).filter((u) => /^https:\/\//.test(String(u))).slice(0, 10);
     await chrome.storage.local.set({ [K.listing]: listing ? { ...listing, at: Date.now() } : null });
   };
@@ -1579,6 +1629,7 @@ function channelHandlers(ch) {
     [`${ch}:clearListing`]: async ({ posted = true } = {}) => {
       const cur = await get(K.listing);
       if (posted && cur?.vintedId) { const p = (await get(K.posted)) || {}; p[cur.vintedId] = Date.now(); await chrome.storage.local.set({ [K.posted]: p }); }
+      if (posted && cur) await journalAdd(ch, cur);
       await chrome.storage.local.remove(K.listing); return {};
     },
     [`${ch}:open`]: async ({ listing }) => open(listing),
@@ -1608,6 +1659,7 @@ function channelHandlers(ch) {
       const [q, cur] = [await get(K.queue), await get(K.listing)];
       const pk = cur?.vintedId || (cur?.bpKey ? `bp:${cur.bpKey}` : null);
       if (posted && pk) { const p = (await get(K.posted)) || {}; p[pk] = Date.now(); await chrome.storage.local.set({ [K.posted]: p }); }
+      if (posted && cur) await journalAdd(ch, cur);
       if (!q || q.index + 1 >= queueLen(q)) { await chrome.storage.local.remove([K.queue, K.listing]); return { done: true }; }
       q.index += 1;
       await chrome.storage.local.set({ [K.queue]: q });
@@ -2193,9 +2245,48 @@ const handlers = {
     await registerOwnItems(list.map((i) => i.vinted_id), sellerId, market);
     return { saved: list.length };
   },
+  // Gestion (compte du membre, tables aliedge_stock / aliedge_sales protégées par RLS) : stock par lot et ventes.
+  "gestion:list": async () => {
+    const [stock, sales] = await Promise.all([
+      sb.select("aliedge_stock", "select=id,sku,title,lot,supplier,qty,unit_cost,note,created_at&order=created_at.desc&limit=2000"),
+      sb.select("aliedge_sales", "select=id,sold_at,platform,title,stock_id,lot,price,fees,shipping,cost,note&order=sold_at.desc,created_at.desc&limit=3000"),
+    ]);
+    return { stock: stock || [], sales: sales || [] };
+  },
+  "gestion:saveStock": async ({ row }) => {
+    const r = cleanGestion(row, "stock");
+    await sb.insert("aliedge_stock", r, true);
+    return { id: r.id };
+  },
+  "gestion:saveSale": async ({ row }) => {
+    const r = cleanGestion(row, "sale");
+    await sb.insert("aliedge_sales", r, true);
+    // Vente reliée à une ligne de stock : une pièce de moins.
+    if (!row?.id && r.stock_id) {
+      const [st] = (await sb.select("aliedge_stock", `select=id,sku,title,lot,supplier,qty,unit_cost,note&id=eq.${r.stock_id}`)) || [];
+      if (st && st.qty > 0) await sb.insert("aliedge_stock", { ...st, qty: st.qty - 1, updated_at: new Date().toISOString() }, true);
+    }
+    return { id: r.id };
+  },
+  "gestion:delete": async ({ kind, id }) => {
+    if (!/^[0-9a-f-]{36}$/.test(String(id))) throw err("Ligne introuvable.");
+    await sb.remove(kind === "stock" ? "aliedge_stock" : "aliedge_sales", `id=eq.${id}`);
+    return {};
+  },
+  "journal:list": async () => (await chrome.storage.local.get("ae_journal")).ae_journal || [],
+  "journal:clear": async () => { await chrome.storage.local.remove("ae_journal"); return {}; },
+  // Dressing sauvegardé : les annonces Vinted relevées sur les pages que le membre a ouvertes (aucune requête),
+  // avec, pour chacune, les sites où elle est déjà publiée.
+  "dressing:list": async () => {
+    const chs = ["lbc", ...Object.keys(CHANNELS)];
+    const g = await chrome.storage.local.get(["ae_own_items", ...chs.map((c) => `ae_${c}_posted`)]);
+    const own = g.ae_own_items || { items: [] };
+    return { at: own.at || null, market: own.market || "fr", channels: chs.map((c) => ({ ch: c, label: c === "lbc" ? "Leboncoin" : CHANNELS[c].label })), items: (own.items || []).map((i) => ({ id: i.vinted_id, title: i.title, price: i.price, photo: i.photo_url, url: i.url, sold: i.status === "sold", on: chs.filter((c) => (g[`ae_${c}_posted`] || {})[i.vinted_id]) })) };
+  },
   "vinted:postedIds": async () => {
-    const g = await chrome.storage.local.get(["ae_beebs_posted", "ae_opla_posted", "ae_lbc_posted", "ae_facebook_posted", "ae_depop_posted"]);
-    return { beebs: Object.keys(g.ae_beebs_posted || {}), opla: Object.keys(g.ae_opla_posted || {}), lbc: Object.keys(g.ae_lbc_posted || {}), facebook: Object.keys(g.ae_facebook_posted || {}), depop: Object.keys(g.ae_depop_posted || {}) };
+    const chs = ["lbc", ...Object.keys(CHANNELS)];
+    const g = await chrome.storage.local.get(chs.map((c) => `ae_${c}_posted`));
+    return Object.fromEntries(chs.map((c) => [c, Object.keys(g[`ae_${c}_posted`] || {})]));
   },
   "lbc:saveListing": async ({ listing }) => { await saveLbcListing(listing); return {}; },
   // Produit fournisseur relié à une annonce (titre) : pour « Confier à la warehouse » depuis Leboncoin.

@@ -7,6 +7,18 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
 
+// Petit PDF A4 : un bloc noir (l'étiquette) en haut à gauche et quelques lignes de texte en bas.
+function makeA4Pdf() {
+  const content = "0 0 0 rg 40 470 250 330 re f 0 g 40 300 m 540 300 l S 40 260 m 540 260 l S 40 220 m 540 220 l S";
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>", `<< /Length ${content.length} >>\nstream\n${content}\nendstream`];
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 5\n0000000000 65535 f \n${off.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  return out;
+}
+
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const shots = process.argv[2] || path.join(os.tmpdir(), "aliedge-shots");
 mkdirSync(shots, { recursive: true });
@@ -123,6 +135,7 @@ const fbRequests = [];
 const imageProxyCalls = [];
 let vinpicAdmin = false;
 const lbcPosts = [];
+const gStock = [], gSales = [];
 const affCalls = [];
 let oplaStock = [["art_a1b2c3d4e5f6a7b8c9d0", "Sweat Nike gris", 25], ["art_b1b2c3d4e5f6a7b8c9d0", "Jean Levi's 501", 30]];
 let beebsStock = [[34000001, "Robe crochet fille", 12], [34000002, "Gilet bébé laine", 9]];
@@ -151,6 +164,13 @@ await ctx.route("**/*", async (route) => {
     if (url.pathname === "/rest/v1/aliedge_lbc_posts" && req.method() === "DELETE") { const k = decodeURIComponent((url.search.match(/item_key=eq\.([^&]+)/) || [])[1] || ""); for (let i = lbcPosts.length - 1; i >= 0; i--) if (lbcPosts[i].item_key === k) lbcPosts.splice(i, 1); return route.fulfill({ status: 204, body: "" }); }
     if (url.pathname === "/rest/v1/aliedge_lbc_posts") { if (req.method() === "POST") lbcPosts.push(JSON.parse(req.postData() || "{}")); return route.fulfill({ status: req.method() === "POST" ? 201 : 200, json: req.method() === "POST" ? null : lbcPosts.map((p) => ({ item_key: p.item_key })) }); }
     // Annonce rédigée dans Barapics pour le sac (même compte) : reprise telle quelle par AliEdge.
+    if (url.pathname === "/rest/v1/aliedge_stock" || url.pathname === "/rest/v1/aliedge_sales") {
+      const T = url.pathname.endsWith("stock") ? gStock : gSales;
+      if (req.method() === "POST") { const r = JSON.parse(req.postData() || "{}"); const i = T.findIndex((x) => x.id === r.id); if (i >= 0) T[i] = { ...T[i], ...r }; else T.unshift(r); return route.fulfill({ status: 201, body: "" }); }
+      if (req.method() === "DELETE") { const id = (url.search.match(/id=eq\.([^&]+)/) || [])[1]; const i = T.findIndex((x) => x.id === id); if (i >= 0) T.splice(i, 1); return route.fulfill({ status: 204, body: "" }); }
+      const id = (url.search.match(/id=eq\.([^&]+)/) || [])[1];
+      return route.fulfill({ json: id ? T.filter((x) => x.id === id) : T });
+    }
     if (url.pathname === "/rest/v1/article_listings") return route.fulfill({ json: [
       { article_key: "https://www.shein.com/sac-p-9.html", title: "Sac matelassé noir chaîne dorée", description: "Sac bandoulière matelassé noir, chaîne dorée.\nTrès pratique au quotidien.\n#sac #matelasse", price: 22, brand: "Sans marque", size: "Taille unique", condition: "Neuf avec étiquette", colors: ["Noir"], material: "Simili cuir", category: "Femmes > Sacs" },
     ] });
@@ -215,6 +235,11 @@ await ctx.route("**/*", async (route) => {
   }
   // Depop : formulaire de vente comme sur depop.com (anglais) — champs à saisie (combobox) dont les options sont
   // groupées par section (« Women > Tops »), la taille n'apparaît qu'après la catégorie, 5 hashtags au maximum.
+  // eBay : formulaire de mise en vente générique (titre, description, prix, photos).
+  if (h === "www.ebay.fr" && url.pathname.startsWith("/sl/")) return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>eBay</title></head><body><main>
+      <h1>Mettre en vente</h1><label for="ph">Photos</label><input type="file" id="ph" accept="image/*" multiple>
+      <label for="ti">Titre</label><input id="ti" name="title"><label for="de">Description</label><textarea id="de"></textarea>
+      <label for="pr">Prix</label><input id="pr" name="price" inputmode="decimal"><button type="button">Mettre en vente</button></main></body></html>` });
   if (h === "www.depop.com") {
     if (url.pathname.startsWith("/products/create")) return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Depop</title></head><body><main>
       <h1>List an item</h1><label for="upload-input__input">Add a photo</label><input type="file" id="upload-input__input" accept="image/jpeg, image/png" multiple>
@@ -1133,6 +1158,24 @@ async function extTab(before, flowUrl, finalRe) {
   await dp?.close();
 }
 
+// eBay (3.8.34) : nouveau site, formulaire rempli ; le prix suit la règle « Prix par site » (+10 % et +2 €).
+{
+  await page.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...(r.ae_settings || {}), priceRules: { ebay: { pct: 10, add: 2 } } } }); });
+  const before = new Set(ctx.pages());
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: "ebay:open", listing: { vintedId: 777001, title: "Veste en jean Levi's", description: "Taille M, très bon état.", price: 20, photos: ["https://images1.vinted.net/t/0.jpeg"] } }));
+  const eb = await extTab(before, "https://www.ebay.fr/sl/sell?ae=sell", /ebay\.fr\/sl\//);
+  await eb?.waitForFunction(() => document.getElementById("ti")?.value && document.getElementById("pr")?.value, null, { timeout: 20000 }).catch(() => {});
+  await eb?.waitForTimeout(2500);
+  const f = eb ? await eb.evaluate(() => ({ t: document.getElementById("ti").value, d: document.getElementById("de").value, p: document.getElementById("pr").value, ph: document.getElementById("ph").files.length })) : {};
+  await eb?.screenshot({ path: `${shots}/ebay-vente.png` }).catch(() => {});
+  check("eBay : formulaire de vente rempli (titre, description, photos) avec le prix ajusté pour eBay (20 € → 24 €)", f.t === "Veste en jean Levi's" && /Taille M/.test(f.d || "") && /^24([.,]0+)?$/.test(f.p || "") && f.ph >= 1, JSON.stringify(f));
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: "ebay:clearListing", posted: true }));
+  const j = await page.evaluate(() => chrome.runtime.sendMessage({ type: "journal:list" }));
+  check("Journal : l'annonce marquée publiée sur eBay est notée", j?.data?.[0]?.ch === "ebay" && j?.data?.[0]?.price === 24, JSON.stringify(j?.data?.[0]));
+  await page.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...r.ae_settings, priceRules: {} } }); });
+  await eb?.close();
+}
+
 // « Reposter partout » : Beebs, Opla et Leboncoin s'ouvrent ensemble, chacun avec l'annonce.
 {
   const before = new Set(ctx.pages());
@@ -1483,6 +1526,52 @@ if (process.env.AE_SITE_APP) {
   await p3.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...(r.ae_settings || {}), affiliateLinks: true } }); });
   check("Liens partenaires : lien fournisseur ouvert via le lien partenaire, lien d'origine si l'option est coupée", /s\.click\.aliexpress\.com\/e\/_aetest/.test(on) && /^https:\/\/fr\.aliexpress\.com\/?$/.test(off) && affCalls.length >= 1, JSON.stringify({ on, off, affCalls }));
   await p3.close();
+}
+
+// Gestion (3.8.34) : stock par lot, vente reliée au stock (bénéfice, ROI), prix par site, bordereau A4 → 10×15.
+{
+  const g = await ctx.newPage();
+  const errs = [];
+  g.on("pageerror", (e) => errs.push(String(e)));
+  await g.goto(app("/gestion?t=stock"));
+  await g.waitForSelector("#stockform", { timeout: 8000 }).catch(() => {});
+  await g.fill('#stockform [name="title"]', "Lampe donut orange");
+  await g.fill('#stockform [name="lot"]', "Temu 3 déc");
+  await g.fill('#stockform [name="qty"]', "3");
+  await g.fill('#stockform [name="unit_cost"]', "7,50");
+  await g.click('#stockform button[type="submit"]');
+  await g.waitForTimeout(1200);
+  const stockOk = gStock.length === 1 && gStock[0].unit_cost === 7.5 && gStock[0].qty === 3;
+  await g.click('[data-gtab="ventes"]');
+  await g.waitForSelector("#saleform", { timeout: 8000 }).catch(() => {});
+  await g.selectOption('#saleform [name="stock_id"]', gStock[0]?.id || "");
+  await g.fill('#saleform [name="price"]', "24,90");
+  await g.fill('#saleform [name="fees"]', "1");
+  await g.click('#saleform button[type="submit"]');
+  await g.waitForTimeout(1500);
+  const txt = await g.locator("#gestion").innerText();
+  check("Gestion : stock par lot, vente reliée au stock (prix d'achat repris, stock −1, bénéfice affiché)", stockOk && gSales.length === 1 && gSales[0].cost === 7.5 && gSales[0].lot === "Temu 3 déc" && gStock[0].qty === 2 && /16,40/.test(txt), JSON.stringify({ gStock, gSales, txt: txt.slice(0, 300) }));
+  await g.click('[data-gtab="stock"]'); await g.waitForTimeout(500);
+  const lotTxt = await g.locator("#gestion").innerText();
+  check("Gestion : bilan du lot (investi, bénéfice, ROI)", /investi 22,50/.test(lotTxt) && /ROI 218,7/.test(lotTxt), lotTxt.slice(0, 400));
+  // Prix par site : +10 % et +2 € sur eBay → enregistré dans les réglages.
+  await g.click('[data-gtab="prix"]'); await g.waitForTimeout(300);
+  await g.fill('#prixform [name="pct_ebay"]', "10"); await g.fill('#prixform [name="add_ebay"]', "2");
+  await g.click('#prixform button[type="submit"]'); await g.waitForTimeout(600);
+  const rules = await g.evaluate(async () => (await chrome.storage.local.get("ae_settings")).ae_settings?.priceRules);
+  check("Prix par site enregistrés", rules?.ebay?.pct === 10 && rules?.ebay?.add === 2, JSON.stringify(rules));
+  await g.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...r.ae_settings, priceRules: {} } }); });
+  // Bordereau : un PDF A4 (étiquette en haut à gauche) devient un PDF 10×15.
+  await g.click('[data-gtab="bordereaux"]'); await g.waitForTimeout(300);
+  const a4 = Buffer.from(makeA4Pdf(), "latin1");
+  await g.setInputFiles("#labelfiles", { name: "bordereau.pdf", mimeType: "application/pdf", buffer: a4 });
+  await g.waitForSelector("#labelpdf", { timeout: 15000 }).catch(() => {});
+  const shape = await g.evaluate(async () => { const img = document.querySelector("#labelprev img"); if (!img) return null; await img.decode().catch(() => {}); return { w: img.naturalWidth, h: img.naturalHeight }; });
+  const [dl] = await Promise.all([g.waitForEvent("download", { timeout: 8000 }).catch(() => null), g.click("#labelpdf").catch(() => {})]);
+  const pdfBytes = dl ? await dl.path().then((p) => (p ? readFileSync(p, "latin1") : "")) : "";
+  await g.screenshot({ path: `${shots}/gestion-bordereau.png` }).catch(() => {});
+  check("Bordereau A4 → étiquette 10×15 (PDF lu, PDF 100×150 mm produit)", shape?.w === 1181 && shape?.h === 1772 && /MediaBox \[0 0 283.46 425.2\]/.test(pdfBytes) && !errs.length, JSON.stringify({ shape, len: pdfBytes.length, errs }));
+  await g.close();
 }
 
 await ctx.close();

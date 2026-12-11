@@ -3,6 +3,7 @@ import { MARKETS, BUY_URL, BARAPICS_URL, SKOOL_URL, PRIVACY_URL, WAREHOUSE_URL }
 import { VERDICT_LABEL, histogram } from "../src/lib/pricing.js";
 import { draftListing, buildQuery, lbcListing } from "../src/lib/text.js";
 import { titleKey } from "../src/lib/match.js";
+import { viewGestion, bindGestion } from "./gestion.js";
 
 const $view = document.getElementById("view");
 // Photo cassée ou absente (lien Vinted expiré) : vignette neutre au lieu de l'icône cassée.
@@ -111,7 +112,7 @@ function route() {
   const h = location.hash.replace(/^#\/?/, "");
   let [name, qs] = h.split("?");
   if (name === "radar") name = "catalogue"; // le Radar a été supprimé
-  return { name: ["analyse", "catalogue", "concurrents", "suivis", "compte", "bienvenue", "image", "balade", "leboncoin"].includes(name) ? name : "analyse", params: new URLSearchParams(qs || "") };
+  return { name: ["analyse", "catalogue", "concurrents", "suivis", "compte", "bienvenue", "image", "balade", "leboncoin", "gestion"].includes(name) ? name : "analyse", params: new URLSearchParams(qs || "") };
 }
 
 const ICON = {
@@ -751,6 +752,7 @@ async function recomputeIfNeeded() {
   render();
 }
 
+const gestionHelpers = () => ({ api, esc, eur, toast, money, safeUrl, saveSettings, state });
 async function saveSettings(patch) {
   try { state.settings = (await api("settings:set", { patch })).settings; } catch (e) { toast(e.message); }
 }
@@ -2273,6 +2275,10 @@ const CHANNELS = {
   beebs: { label: "Beebs", host: "beebs.app", perm: { origins: ["https://www.beebs.app/*", "https://beebs.app/*"] }, shop: "boutique", shopUrl: (u) => `https://www.beebs.app/fr/dressing/${encodeURIComponent(u)}`, shopRe: /beebs\.app\/[a-z]{2}\/dressing\/([A-Za-z0-9_-]{10,64})/, placeholder: "https://www.beebs.app/fr/dressing/…" },
   facebook: { label: "Facebook", host: "facebook.com", perm: { origins: ["https://www.facebook.com/*"] }, fillOnly: true, desc: "Reposter une annonce Vinted sur Facebook Marketplace : AliEdge remplit le formulaire, tu publies. Meta exige une expédition sous 3 jours : seulement pour des articles déjà en stock à la warehouse. AliEdge ne lit aucune autre page Facebook." },
   depop: { label: "Depop", host: "depop.com", perm: { origins: ["https://www.depop.com/*", "https://depop.com/*"] }, fillOnly: true, series: true, desc: "Reposter tes annonces Vinted sur Depop, une par une ou en série : AliEdge remplit le formulaire de vente (description, prix, photos, catégorie, état, taille), tu vérifies et tu publies." },
+  ebay: { label: "eBay", host: "ebay.fr", perm: { origins: ["https://www.ebay.fr/*"] }, fillOnly: true, series: true, desc: "Reposter tes annonces Vinted sur eBay : AliEdge ouvre le formulaire de vente et remplit titre, description, prix et photos. Tu vérifies la catégorie et tu publies." },
+  vestiaire: { label: "Vestiaire", host: "vestiairecollective.com", perm: { origins: ["https://fr.vestiairecollective.com/*", "https://www.vestiairecollective.com/*"] }, fillOnly: true, series: true, desc: "Reposter tes articles de marque sur Vestiaire Collective : AliEdge remplit le formulaire de dépôt (texte, prix, photos), tu vérifies et tu publies." },
+  grailed: { label: "Grailed", host: "grailed.com", perm: { origins: ["https://www.grailed.com/*"] }, fillOnly: true, series: true, desc: "Reposter tes vêtements sur Grailed (mode homme, streetwear) : AliEdge remplit le formulaire de vente, tu vérifies et tu publies." },
+  deuxiememain: { label: "2ememain", host: "2ememain.be", perm: { origins: ["https://www.2ememain.be/*"] }, fillOnly: true, series: true, desc: "Reposter tes annonces Vinted sur 2ememain (Belgique) : AliEdge remplit le formulaire de dépôt, tu vérifies et tu publies." },
   opla: { label: "Opla", host: "opla.co", perm: { origins: ["https://www.opla.co/*", "https://opla.co/*"] }, shop: "boutique", shopUrl: (u) => `https://www.opla.co/seller/${encodeURIComponent(u)}`, shopRe: /opla\.co\/(?:[a-z]{2}\/)?seller\/([^/?#\s]{6,160})/, placeholder: "https://www.opla.co/seller/…" },
 };
 const BEEBS_PERM = CHANNELS.beebs.perm;
@@ -2884,6 +2890,7 @@ async function render() {
   else if (name === "bienvenue") html = viewBienvenue(params);
   else if (name === "image") html = viewImage();
   else if (name === "balade") html = await viewBalade();
+  else if (name === "gestion") html = viewGestion(gestionHelpers(), params);
   else html = Object.keys(CHANNELS).filter((ch) => params.get(ch) && state.me && !state.chPerm?.[ch]).map((ch) => `<div class="notice info row between wrap" style="margin-bottom:12px"><span><b>Active ${CHANNELS[ch].label} pour publier ton annonce.</b> Un clic, puis reviens sur ton annonce Vinted et clique à nouveau sur « Publier sur ${CHANNELS[ch].label} ».</span><button class="btn primary small" type="button" data-chenable="${ch}">Activer ${CHANNELS[ch].label}</button></div>`).join("") + viewCompte(params) + langPickerHtml();
   if (seq !== renderSeq) return;
   const [upd, notice] = await Promise.all([api("update:state").catch(() => null), api("remote:message").catch(() => null)]);
@@ -2917,6 +2924,7 @@ async function render() {
   else if (name === "bienvenue") bindBienvenue(params);
   else if (name === "image") bindImage();
   else if (name === "balade") bindBalade();
+  else if (name === "gestion") bindGestion(gestionHelpers());
   else bindCompte(params);
 }
 

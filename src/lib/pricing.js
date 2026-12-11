@@ -179,3 +179,18 @@ export function histogram(prices, bins = 8) {
   for (const p of kept) out[Math.min(bins - 1, Math.floor((p - min) / width))].count++;
   return out;
 }
+
+/** Prix d'une annonce reprise de Vinted sur un autre site : prix Vinted × (1 + pct %) + add €, au centime, jamais sous 1 €. */
+export function priceForChannel(base, rule) {
+  const b = Number(base);
+  if (!(b > 0) || !rule) return b;
+  const p = b * (1 + (Number(rule.pct) || 0) / 100) + (Number(rule.add) || 0);
+  return Math.max(1, Math.round(p * 100) / 100);
+}
+
+/** Marge d'une vente : prix de vente − frais de la plateforme − port payé − prix d'achat. */
+export function saleMargin({ price = 0, fees = 0, shipping = 0, cost = 0 } = {}) {
+  const n = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+  const profit = Math.round((n(price) - n(fees) - n(shipping) - n(cost)) * 100) / 100;
+  return { profit, margin: n(price) > 0 ? Math.round((profit / n(price)) * 1000) / 10 : null, roi: n(cost) > 0 ? Math.round((profit / n(cost)) * 1000) / 10 : null };
+}
