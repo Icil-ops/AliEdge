@@ -1,7 +1,7 @@
 {
-  "version": "3.8.35",
-  "notes": "Plus de bouton « + Concurrent » sur Vinted, Leboncoin, Beebs et Opla : tes concurrents s'ajoutent dans l'onglet Concurrents. Onglet Gestion : ventes et marges, stock par lot, dressing, bordereaux 10×15, prix par site.",
+  "version": "3.8.36",
+  "notes": "Catalogue : vidéo pour voir ce qui se vend en ce moment sur Vinted. Gestion : ventes, stock par lot, dressing, bordereaux 10×15, prix par site.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-11",
+  "releaseDate": "2026-12-13",
   "minVersion": "3.0.0"
 }

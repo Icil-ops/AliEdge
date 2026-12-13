@@ -482,6 +482,7 @@ await page.evaluate(() => chrome.storage.local.set({ ae_update_ready: { version:
 await page.goto(app("/catalogue"));
 await page.reload(); // la prise en main se termine déjà sur le catalogue : même adresse, on recharge
 await page.waitForSelector(".update-banner.ready", { timeout: 6000 }).catch(() => {});
+check("catalogue : vidéo « ce qui se vend en ce moment » en tête (YouTube X4bsJpFyEJg)", (await page.locator('a.cat-video[href="https://www.youtube.com/watch?v=X4bsJpFyEJg"]').count()) === 1);
 check("mise à jour : bandeau pour installer la nouvelle version", (await page.locator('.update-banner.ready [data-update="apply"]').count()) === 1);
 await page.evaluate(() => chrome.storage.local.set({ ae_update_ready: null, ae_whatsnew: { version: "3.2.0", notes: "Radar et alertes sur téléphone.", at: Date.now() } }));
 await page.reload();

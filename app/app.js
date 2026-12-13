@@ -977,6 +977,14 @@ function viewCatalogueMaintenance() {
   </div>`;
 }
 
+// Vidéo en tête du catalogue (demande d'Ivan du 13/12) : voir ce qui se vend en ce moment sur Vinted.
+const CATALOG_VIDEO = "X4bsJpFyEJg";
+function catalogVideo() {
+  return `<a class="card cat-video" href="https://www.youtube.com/watch?v=${CATALOG_VIDEO}" target="_blank" rel="noopener">
+    <span class="cat-video-th"><img src="https://i.ytimg.com/vi/${CATALOG_VIDEO}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="cat-video-play" aria-hidden="true">▶</span></span>
+    <span class="cat-video-tx"><b>Voir ce qui se vend en ce moment sur Vinted</b><span class="small muted">La vidéo pour repérer les produits qui partent en ce moment (YouTube).</span></span>
+  </a>`;
+}
 function viewCatalogue() {
   if (!state.me) {
     return `<div class="card empty">${ICON.chart}<h2>Les produits qui se vendent déjà</h2><p class="muted">Connecte-toi pour voir les produits AliExpress, Temu et Shein déjà vendus sur Vinted, avec leur marge.</p><a class="btn primary" style="margin-top:12px" href="#/compte">Se connecter</a></div>`;
@@ -987,6 +995,7 @@ function viewCatalogue() {
   const head = `
     <div class="stack">
       ${productsNav("catalogue")}
+      ${catalogVideo()}
       <p class="small muted intro">Par défaut, seulement des produits AliExpress, Temu et Shein dont la vente sur Vinted est prouvée (même photo ou confirmation d'un membre). La liste grandit chaque jour.</p>
       <div class="filters">
         <label class="sr-only" for="csearch">Rechercher</label>
