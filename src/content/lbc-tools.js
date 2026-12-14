@@ -308,16 +308,37 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     lampe: ["lampe", "abat jour", "suspension", "luminaire", "applique", "lampadaire"],
     sac: ["sac", "cabas", "pochette", "besace", "bandouliere"],
     bijou: ["bijou", "collier", "bracelet", "bague", "boucle"],
-    decoration: ["decoration", "deco", "couronne", "guirlande", "boule de noel", "bougie", "vase", "cadre"],
+    decoration: ["decoration", "deco", "couronne", "guirlande", "boule de noel", "bougie", "vase", "cadre", "photophore", "bougeoir"],
+    bougie: ["bougie", "photophore", "bougeoir", "chandelle"],
+    luminaire: ["lampe", "luminaire", "suspension", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
+    eclairage: ["lampe", "luminaire", "suspension", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
+    vaisselle: ["vaisselle", "assiette", "tasse", "mug", "bol", "couverts", "verres a ", "verre a ", "carafe", "theiere", "plat de service"],
   };
-  function optionScore(opt, txt) {
+  // Mots trop courants pour choisir une liste à eux seuls (« sur une table », « pour la maison »…).
+  const WEAK_OPT = new Set(["table", "maison", "interieur", "exterieur", "style", "ensemble", "autre", "autres", "divers", "accessoire", "accessoires", "objet", "objets", "article", "articles"]);
+  /**
+   * Score d'un choix d'une liste obligatoire (« Univers », « Produit »…). Le titre compte bien plus que la description
+   * (« bougies LED… posées sur une table » ne doit jamais donner « Vaisselle de table ») ; la catégorie déjà choisie aide.
+   */
+  function optionScore(opt, title, desc = "", cat = "") {
     const o = pnorm(opt);
     let sc = 0;
-    for (const w of o.split(/[^a-z0-9]+/).filter((x) => x.length >= 4)) if (new RegExp(`\\b${psing(w)}`).test(txt)) sc += 2;
-    for (const [k, syns] of Object.entries(OPT_SYNONYMS)) if (o.includes(k) && syns.some((x) => txt.includes(x))) sc += 3;
+    const words = o.split(/[^a-z0-9]+/).filter((x) => x.length >= 4);
+    for (const w of words) {
+      const re = new RegExp(`\\b${psing(w)}`);
+      const weak = WEAK_OPT.has(w);
+      if (re.test(title)) sc += weak ? 1 : 4;
+      else if (!weak && re.test(desc)) sc += 1;
+      if (!weak && cat && re.test(cat)) sc += 2;
+    }
+    for (const [k, syns] of Object.entries(OPT_SYNONYMS)) {
+      if (!o.includes(k)) continue;
+      if (syns.some((x) => title.includes(x))) sc += 5;
+      else if (syns.some((x) => desc.includes(x))) sc += 1;
+    }
     return sc;
   }
-  async function pickByText(trig, txt) {
+  async function pickByText(trig, title, desc = "", cat = "") {
     const before = new Set(leaves());
     press(trig);
     if (trig.tagName === "INPUT") { trig.focus(); trig.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", keyCode: 40, bubbles: true })); }
@@ -325,7 +346,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     let cands = leaves().filter((x) => !before.has(x) && x.children.length === 0 && (x.textContent || "").trim().length > 1 && (x.textContent || "").length < 60);
     if (!cands.length) cands = leaves().filter((x) => x.closest('[role="listbox"], [role="menu"], ul') && x.children.length === 0 && (x.textContent || "").length < 60);
     let best = null, bestSc = 0;
-    for (const c of cands) { const sc = optionScore(c.textContent, txt); if (sc > bestSc) { best = c; bestSc = sc; } }
+    for (const c of cands) { const sc = optionScore(c.textContent, title, desc, cat); if (sc > bestSc) { best = c; bestSc = sc; } }
     if (!best) best = cands.find((c) => /^autres?\b/.test(pnorm(c.textContent))) || null;
     if (!best) { await closeOpen(trig); return null; }
     const label = (best.textContent || "").trim();
@@ -525,6 +546,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   // [mots de l'annonce, catégorie, sous-catégories possibles (la première trouvée dans la colonne de droite)]
   const LBC_MENU = [
     [/\b(bebe|poussette|landau|biberon|baignoire bebe|transat|cosy|siege auto|mobilier enfant|lit parapluie)/, "famille", [/^equipement bebe/, /^mobilier enfant/, /^vetements bebe/]],
+    // Linge de maison avant les vêtements : « ensemble housse de couette » n'est pas un vêtement.
+    [/\b(couette|plaid|draps?|housse de couette|parures? de (lit|draps?|couette)|linge de lit|taies?( d.oreiller)?|edredon|edredao|serviettes?|nappe|linge de maison|couvre.lits?|jete de (lit|canape)|jogo de cama|juego de cama|funda nordica|colcha|lencol|manta|sabanas?)\b/, "maison & jardin", [/^linge de maison/]],
     [/\b(montre|bijou|bijoux|bague|collier|bracelet|boucles? d.oreilles?|pendentif|broche)/, "mode", [/^montres/, /bijoux/]],
     [/\b(chaussures?|baskets?|bottes?|bottines?|sandales?|escarpins?|sneakers?|santiags?|mocassins?|derbies|chaussons?|tongs?)\b/, "mode", [/^chaussures/]],
     [/\b(sacs?|sacoche|valise|bagage|portefeuille|porte.monnaie|ceinture|echarpe|foulard|bandana|bonnet|cagoule|casquette|beret|chapeau|lunettes|gants|cravate|parapluie)\b/, "mode", [/^accessoires/, /bagagerie/]],
@@ -535,8 +558,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/\b(ordinateur|pc portable|laptop|clavier|souris|ecran|imprimante|disque dur|cle usb)\b/, "electronique", [/^ordinateurs/, /^accessoires informatique/]],
     [/\b(tablette|liseuse|ipad|kindle)\b/, "electronique", [/^tablettes/]],
     [/\b(appareil photo|camera|enceinte|casque audio|barre de son|projecteur|videoprojecteur|platine|radio)\b/, "electronique", [/^photo/, /audio/]],
-    [/\b(couette|plaid|drap|housse de couette|parure de lit|edredon|edredao|serviette|nappe|linge de maison)\b/, "maison & jardin", [/^linge de maison/]],
-    [/\b(vaisselle|tasses?|mugs?|assiettes?|verres?|couverts|theiere|carafe|plateau)\b/, "maison & jardin", [/^arts de la table/]],
+    [/\b(vaisselle|tasses?|mugs?|assiettes?|verres? a (?:vin|eau|pied|cocktail|biere|whisky)|service de verres|couverts|theiere|carafe|plateau)\b/, "maison & jardin", [/^arts de la table/]],
     [/\b(tableau|peinture|toile|cadre|poster|affiche|deco|decoration|lampe|luminaire|vase|bougie|bougeoir|miroir|sculpture|statue|plaque|rideaux?|voilage|coussin|horloge|guirlande|tapis|sapin|photophore|attrape.reves|murale?|arbre de vie|suspension|applique)\b/, "maison & jardin", [/^decoration/]],
     [/\b(meuble|chaise|fauteuil|canape|table basse|table|etagere|commode|armoire|bureau|tabouret|pouf|lit)\b/, "maison & jardin", [/^ameublement/]],
     [/\b(aspirateur|robot cuiseur|cafetiere|machine a cafe|bouilloire|grille.pain|friteuse|mixeur|micro.ondes|electromenager)\b/, "maison & jardin", [/electromenager/]],
@@ -596,6 +618,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     const q = l.queue;
     panel.innerHTML = `<h4>Annonce AliEdge${q ? ` · ${q.index + 1} / ${q.total}` : ""}</h4>
       ${field("title", "Titre", l.title)}${field("body", "Description", l.description)}${field("price", "Prix conseillé", l.price ? String(l.price) : "")}
+      ${l.notFrench ? `<p class="msg" style="color:#e5484d;font-weight:600">⚠ Cette annonce n'est pas écrite en français (traduction indisponible pour l'instant). Corrige le titre et la description avant de publier.</p>` : ""}
       ${l.category ? `<p class="msg">Catégorie : ${esc(l.category)}</p>` : ""}
       ${(l.photos || []).length ? `<div class="f"><b>Photos (${l.photos.length})</b><div class="thumbs">${l.photos.slice(0, 10).map((u) => `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer">`).join("")}</div><button class="b" type="button" data-photos>Ajouter les photos à l'annonce</button></div>` : ""}
       <button class="b p wide" type="button" data-fill>Remplir les champs de la page</button>
@@ -730,7 +753,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           if (!trig || trig.tagName === "INPUT" && trig.type !== "text" || trig.tagName === "TEXTAREA") continue;
           reqTries[name] = (reqTries[name] || 0) + 1;
           tries[`req:${name}`] = reqTries[name];
-          const got = await pickByText(trig, pnorm(`${l.title || ""} ${l.description || ""}`));
+          const got = await pickByText(trig, pnorm(l.title || ""), pnorm(l.description || ""), pnorm(l.category || ""));
           if (got) { done.add(`req:${name}`); note(`${name} (${got})`); }
           else if (reqTries[name] >= 2) { tries[`req:${name}`] = 3; send({ type: "lbc:fillDiag", info: `obligatoire ${name} · aucun choix proche du titre` }).catch(() => {}); }
         }
@@ -779,6 +802,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (/je confirme l.exactitude|dernier aper[cç]u avant de publier/i.test(document.body?.innerText || "")) {
           if (btn.dataset.aeHint !== "1") {
             btn.dataset.aeHint = "1";
+            // Petite clochette (une fois par annonce) : c'est à toi de cliquer.
+            try { if (!sessionStorage.getItem(`${key}_chime`)) { sessionStorage.setItem(`${key}_chime`, "1"); send({ type: "sound:post" }).catch(() => {}); } } catch { /* rien */ }
             btn.style.outline = "3px solid #7c5cff"; btn.style.outlineOffset = "3px"; btn.style.boxShadow = "0 0 0 8px rgba(124,92,255,.25)";
             setTimeout(() => btn.scrollIntoView({ behavior: "smooth", block: "center" }), 400);
             const m = panel.querySelector("[data-fillmsg]");

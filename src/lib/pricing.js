@@ -194,3 +194,14 @@ export function saleMargin({ price = 0, fees = 0, shipping = 0, cost = 0 } = {})
   const profit = Math.round((n(price) - n(fees) - n(shipping) - n(cost)) * 100) / 100;
   return { profit, margin: n(price) > 0 ? Math.round((profit / n(price)) * 1000) / 10 : null, roi: n(cost) > 0 ? Math.round((profit / n(cost)) * 1000) / 10 : null };
 }
+
+// Annonce écrite dans une autre langue (Vinpic écrit parfois en portugais ou en espagnol) : Leboncoin, Beebs, Opla… sont français.
+const FR_WORDS = /\b(le|la|les|des|du|et|avec|pour|est|une|un|au|aux|sur|dans|ce|cette|tr[eè]s|vous|votre|id[ée]al|parfait|parfaite)\b/gi;
+const OTHER_WORDS = /(ção|ções|ões|ñ|ã)|\b(com|para|uma|não|em|os|um|da|do|das|dos|el|los|las|con|y|muy|ideal para|und|mit|für|der|die|das|the|with|and|for|your|perfeita|perfecta|e|sem|muito|duas|dois|peças|pecas|tamanho|cor|suave|cómodo|cómoda|algodón|algodão)\b/gi;
+/** Vrai si le texte ne semble pas écrit en français. */
+export function notFrench(text) {
+  const t = ` ${text || ""} `;
+  const fr = (t.match(FR_WORDS) || []).length;
+  const other = (t.match(OTHER_WORDS) || []).length;
+  return other >= 2 && other > fr;
+}

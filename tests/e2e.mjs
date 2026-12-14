@@ -304,6 +304,11 @@ await ctx.route("**/*", async (route) => {
       <ul id="l-etat2" role="listbox" hidden>${["État neuf", "Très bon état", "Bon état"].map((t) => `<li role="option" onclick="document.getElementById('b-etat2').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul>
       <a href="#">Guide des états</a><button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
     // Photos déjà en ligne au-dessus des listes (crayons sans texte), « Produit * » déjà choisi, listes facultatives vides.
+    // Décoration : « Univers * » obligatoire vide (bougies LED posées « sur une table » ≠ vaisselle de table, 14/12).
+    if (url.pathname === "/deposer-une-annonce/details4") return html(`<main><h2>Dites-nous en plus</h2>
+      <div><p>Univers *</p><button type="button" id="b-univ" onclick="document.getElementById('l-univ').hidden=false">Choisissez</button><ul id="l-univ" hidden>${["Vaisselle de table", "Linge de maison", "Bougies et bougeoirs", "Luminaires", "Objets de décoration", "Autre"].map((t) => `<li onclick="document.getElementById('b-univ').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul></div>
+      <div><p>Matière</p><button type="button">Verre</button></div>
+      <button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
     if (url.pathname === "/deposer-une-annonce/details3") return html(`<main><h2>Dites-nous en plus</h2>
       <section><p>Vos photos *</p><div class="grid">${[1, 2, 3, 4].map((i) => `<div><img src="https://img.leboncoin.fr/api/v1/lbcpb1/images/p${i}.jpg" width="200" height="200"><button type="button" aria-label="Modifier la photo"><svg width="10" height="10"></svg></button>${i === 1 ? "<span>Couverture</span>" : ""}</div>`).join("")}</div><p>Cliquez et déposez vos photos</p><input type="file" accept="image/*" multiple style="display:none"></section>
       <div class="r"><label>Produit<span>*</span></label><div><button type="button" role="combobox">Miniatures / Véhicules</button></div></div>
@@ -1271,6 +1276,20 @@ async function extTab(before, flowUrl, finalRe) {
   await pg.close(); await sw.close();
 }
 
+// Liste obligatoire « Univers * » : le titre décide (bougies LED → Bougies et bougeoirs), jamais un mot de la description
+// (« sur une table » donnait « Vaisselle de table », capture du 14/12).
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Lot 3 bougies LED verre fume gris avec telecommande", description: "Lot de trois bougies LED dans des photophores en verre fumé gris. La télécommande permet de les allumer à distance sur une table ou une étagère.", price: 30, photos: [], from: "barapics", bpKey: "vp:14", category: "Décoration", at: Date.now() } }));
+  const pg = await ctx.newPage();
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/details4");
+  await pg.waitForFunction(() => document.getElementById("b-univ").textContent !== "Choisissez", null, { timeout: 20000 }).catch(() => {});
+  const u = await pg.evaluate(() => document.getElementById("b-univ").textContent);
+  check("Leboncoin, liste « Univers * » : bougies LED → Bougies et bougeoirs (jamais Vaisselle de table)", u === "Bougies et bougeoirs", u);
+  await pg.close(); await sw.close();
+}
+
 // Étape « Commençons par l'essentiel » : catégorie choisie dans le menu en deux colonnes (jamais « Immobilier » laissé par défaut).
 {
   const sw = await ctx.newPage();
@@ -1286,7 +1305,30 @@ async function extTab(before, flowUrl, finalRe) {
   await pg.waitForFunction(() => !!document.body.dataset.cat, null, { timeout: 15000 }).catch(() => {});
   const r2 = await pg.evaluate(() => document.body.dataset.cat || "");
   check("Leboncoin, menu des catégories : sac → Mode › Accessoires & Bagagerie", r2 === "Mode>Accessoires & Bagagerie", r2);
+  // Parure de lit (« ensemble » dans le titre) : Linge de maison, jamais Vêtements ni rien (capture du 14/12).
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Parure de lit ensemble housse de couette 220x240 et 2 taies", description: "Parure en coton.", price: 35, photos: [], from: "barapics", bpKey: "vp:15", at: Date.now() } }));
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/essentiel");
+  await pg.waitForFunction(() => !!document.body.dataset.cat, null, { timeout: 15000 }).catch(() => {});
+  const r3 = await pg.evaluate(() => document.body.dataset.cat || "");
+  check("Leboncoin, menu des catégories : parure de lit → Maison & Jardin › Linge de maison", r3 === "Maison & Jardin>Linge de maison", r3);
+  // Annonce en portugais (fiche Vinpic, capture du 14/12) : avertissement rouge dans le panneau, jamais remplie en silence.
+  await sw.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:saveListing", listing: { title: "Manta de sofa pelo macio cru riscas onduladas relevo", description: "Manta felpuda e aconchegante em tom cru, com textura peluda muito suave. É perfeita para se aconchegar nos dias mais frios no sofá.", price: 35, photos: [], from: "barapics", bpKey: "vp:16" } }));
+  const warn = await sw.evaluate(async () => (await chrome.storage.local.get("ae_lbc_listing")).ae_lbc_listing?.notFrench);
+  check("Leboncoin : annonce en portugais repérée (avertissement « pas écrite en français » dans le panneau)", warn === true, String(warn));
   await pg.close(); await sw.close();
+}
+
+// Clochette avant de publier (14/12) : jouée quand le réglage est actif, silencieuse quand il est coupé.
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/compte"));
+  const on = await sw.evaluate(() => chrome.runtime.sendMessage({ type: "sound:post" }));
+  await sw.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...(r.ae_settings || {}), postSound: false } }); });
+  const off = await sw.evaluate(() => chrome.runtime.sendMessage({ type: "sound:post" }));
+  const toggle = await sw.evaluate(() => !!document.querySelector('[data-set="postSound"]'));
+  await sw.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...(r.ae_settings || {}), postSound: true } }); });
+  check("Clochette avant de publier : jouée par défaut, coupée par le réglage « Petit son avant de publier »", on?.data?.played === true && off?.data?.played === false && toggle, JSON.stringify({ on, off, toggle }));
+  await sw.close();
 }
 
 // Étape « Localisation » : la ville des Réglages (Paris par défaut) remplace celle du compte Leboncoin.

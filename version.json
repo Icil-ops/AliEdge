@@ -1,7 +1,7 @@
 {
-  "version": "3.8.36",
-  "notes": "Catalogue : vidéo pour voir ce qui se vend en ce moment sur Vinted. Gestion : ventes, stock par lot, dressing, bordereaux 10×15, prix par site.",
+  "version": "3.8.38",
+  "notes": "Leboncoin : petite clochette (désactivable) quand il ne reste qu'à publier, annonces toujours en français, catégorie « Linge de maison » pour les parures de lit, listes « Univers / Produit » choisies d'après le titre.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-13",
+  "releaseDate": "2026-12-14",
   "minVersion": "3.0.0"
 }

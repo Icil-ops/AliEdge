@@ -2,7 +2,7 @@
 import { DEFAULT_SETTINGS, MARKETS, SITE_URL } from "./config.js";
 import * as sb from "./lib/supabase.js";
 import * as vinted from "./lib/vinted.js";
-import { analyse, toEur, parsePrice, round2, priceForChannel } from "./lib/pricing.js";
+import { analyse, toEur, parsePrice, round2, priceForChannel, notFrench } from "./lib/pricing.js";
 import { buildQuery, guessCategory, LBC_CATS } from "./lib/text.js";
 import { extractProduct, detectPlatform, sourceIdFromUrl, canonicalUrl } from "./lib/extract.js";
 import { tourHandlers, TOUR_CONTENT_TYPES } from "./tour.js";
@@ -1245,6 +1245,8 @@ const LBC_ORIGINS = ["https://www.leboncoin.fr/*"];
 const LBC_DEPOSIT = "https://www.leboncoin.fr/deposer-une-annonce";
 async function saveLbcListing(listing) {
   listing = await applyPriceRule("lbc", listing);
+  // Leboncoin est français : une annonce dans une autre langue est signalée dans le panneau (jamais remplie en silence).
+  if (listing) listing.notFrench = notFrench(`${listing.title || ""} ${listing.description || ""}`) || undefined;
   if (listing && !listing.category) listing.category = (LBC_CATS.find(([re]) => re.test(listing.title || "")) || [null, null])[1];
   if (listing) listing.photos = (listing.photos || []).filter((u) => /^https:\/\//.test(String(u))).slice(0, 10);
   await chrome.storage.local.set({ ae_lbc_listing: listing ? { ...listing, at: Date.now() } : null });
@@ -1348,7 +1350,11 @@ async function listingFromBarapics({ key, price }) {
   if (!photos.length) throw err("Photos Barapics indisponibles pour cet article.");
   // Annonce déjà rédigée dans Barapics : la même, sans nouvelle rédaction.
   if (a.listing?.title && a.listing?.description) {
-    const sl = a.listing;
+    let sl = a.listing;
+    // Annonce gardée dans une autre langue (vu le 14/12) : traduite par Barapics et corrigée dans le compte du membre.
+    if (notFrench(`${sl.title} ${sl.description}`)) {
+      try { const fr = await barapics({ action: "listing:fr", key }); if (fr?.translated && fr.title) sl = { ...sl, title: fr.title, description: fr.description || sl.description }; } catch { /* avertissement dans le panneau */ }
+    }
     const title = cleanTitle(sl.title) || cleanTitle(a.title) || "Article";
     return {
       bpKey: key, title, description: lbcText(sl.description) || title, price: Number(price) > 0 ? Math.round(Number(price)) : (sl.price ? Math.round(sl.price) : null),
@@ -2380,6 +2386,15 @@ const handlers = {
   "settings:pill": async () => ({ showPill: (await getSettings()).showPill }),
   "vinted:self": async ({ id, market, login }) => { await addOwnSeller(id, MARKETS[market] ? market : "fr", login); return {}; },
   // Diagnostic anonyme de la reconnaissance du compte Vinted (aucun identifiant) : visible dans les erreurs de l'admin.
+  // Clochette discrète : il ne reste qu'à cliquer sur « Publier » (une fois par annonce, désactivable dans Réglages).
+  "sound:post": async () => {
+    if ((await getSettings()).postSound === false) return { played: false };
+    try {
+      if (!(await chrome.offscreen.hasDocument?.())) await chrome.offscreen.createDocument({ url: "src/offscreen/chime.html", reasons: ["AUDIO_PLAYBACK"], justification: "Petit son quand il ne reste qu'à publier l'annonce" });
+      await chrome.runtime.sendMessage({ type: "offscreen:chime" }).catch(() => {});
+      return { played: true };
+    } catch { return { played: false }; }
+  },
   "lbc:fillDiag": async ({ info }) => { const t = String(info || "").replace(/[^\p{L}\p{N} .,'’/|·:()&-]/gu, "").slice(0, 400); if (t.length > 5) noteError("diag:lbcfill", t); return {}; },
   "vinted:selfDiag": async ({ info }) => { if (/^[a-zA-Z=\- ]{5,120}$/.test(String(info || ""))) noteError("diag:whoami", String(info)); return {}; },
   "own:list": async () => (await chrome.storage.local.get(OWN_KEY))[OWN_KEY] || [],
@@ -2518,7 +2533,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (aeDisabled && !["ae:state", "ae:setDisabled", "settings:get", "auth:state", "update:state"].includes(msg.type)) { sendResponse({ ok: false, error: "AliEdge est désactivé (Réglages).", code: "disabled" }); return false; }
   // Les pages web ne peuvent appeler que les messages prévus pour les scripts de contenu.
   const fromContent = sender.tab && !sender.url?.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-  if (fromContent && !["vinted:self", "vinted:selfDiag", "lbc:fillDiag", "lbc:markCurrent", "compare:session", "compare:cards", "compare:end", "capture:done", "coupons:list", "coupons:add", "coupons:vote", "open:panel", "vinted:item", "vinted:member", "vinted:cards", "lbc:cards", "lbc:profile", "lbc:trackedIds", "lbc:track", "lbc:untrack", "catalog:autoSeen", "lbc:link", "lbc:listing", "lbc:itemInfo", "lbc:badges", "lbc:bestTimes", "lbc:replies", "lbc:offer", "lbc:saveListing", "lbc:open", "lbc:next", "lbc:stopQueue", "lbc:clearListing", "vinted:postedIds", "vinted:ownItems", "photos:get", "xpost:all", "settings:sellAddress", "settings:lbcCity", "settings:autoPublish", "vinted:isOwn", "suggest:get", "suggest:vote", "settings:pill", "tracker:add", "competitor:ids", "competitor:sellerOf", "competitor:remove", "open:barapics", "product:changed", "aff:open", ...TOUR_CONTENT_TYPES, ...CHANNEL_CONTENT_TYPES].includes(msg.type)) return false;
+  if (fromContent && !["vinted:self", "vinted:selfDiag", "lbc:fillDiag", "sound:post", "lbc:markCurrent", "compare:session", "compare:cards", "compare:end", "capture:done", "coupons:list", "coupons:add", "coupons:vote", "open:panel", "vinted:item", "vinted:member", "vinted:cards", "lbc:cards", "lbc:profile", "lbc:trackedIds", "lbc:track", "lbc:untrack", "catalog:autoSeen", "lbc:link", "lbc:listing", "lbc:itemInfo", "lbc:badges", "lbc:bestTimes", "lbc:replies", "lbc:offer", "lbc:saveListing", "lbc:open", "lbc:next", "lbc:stopQueue", "lbc:clearListing", "vinted:postedIds", "vinted:ownItems", "photos:get", "xpost:all", "settings:sellAddress", "settings:lbcCity", "settings:autoPublish", "vinted:isOwn", "suggest:get", "suggest:vote", "settings:pill", "tracker:add", "competitor:ids", "competitor:sellerOf", "competitor:remove", "open:barapics", "product:changed", "aff:open", ...TOUR_CONTENT_TYPES, ...CHANNEL_CONTENT_TYPES].includes(msg.type)) return false;
   Promise.resolve(h(msg, sender))
     .then((data) => sendResponse({ ok: true, data }))
     .catch((e) => {

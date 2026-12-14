@@ -661,6 +661,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       const picked = rows;
       const ph = await addPhotos(l.photos || []);
       b.textContent = "Tout remplir";
+      // Petite clochette (une fois par annonce, désactivable dans Réglages) : il ne reste qu'à vérifier et publier.
+      if ((n || ph) && !chimed) { chimed = true; send({ type: "sound:post" }).catch(() => {}); }
       autoPublish({ ph, rows, title: !!(field("title") || fieldNear("title"))?.value, price: !isEmpty(field("price") || fieldNear("price") || { value: "" }) }).catch(() => {});
       msg.textContent = n || ph
         ? `${n} champ${n > 1 ? "s" : ""} rempli${n > 1 ? "s" : ""}${ph ? `, ${ph} photo${ph > 1 ? "s" : ""} ajoutée${ph > 1 ? "s" : ""}` : ""}. Vérifie, complète ce qui manque${picked.length ? "" : " (catégorie, état, taille)"}, puis publie l'annonce.`
@@ -689,7 +691,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     }
     // Remplissage automatique dès que le formulaire est là : il ne reste qu'à vérifier et cliquer sur « Mettre en vente ».
     // Formulaire encore en chargement (rien trouvé) : nouvel essai, 8 fois au plus.
-    let autoTries = 0;
+    let autoTries = 0, chimed = false;
     const autoFill = () => {
       const ready = field("title") || fieldNear("title") || field("body") || field("price") || fieldNear("price");
       if (!ready && autoTries++ < 8) { setTimeout(autoFill, 1500); return; }

@@ -92,6 +92,7 @@ export function draftListing(product, price) {
 
 /** Version Leboncoin d'une annonce rédigée par Barapics : titre court, pas de hashtags, catégorie Leboncoin. */
 export const LBC_CATS = [
+  [/parure de (lit|draps?|couette)|housse de couette|couette|drap|taie|linge de lit|linge de maison|plaid|couvre-lit|édredon|serviette de bain|nappe/i, "Linge de maison"],
   [/chaussure|basket|sneaker|botte|sandale|escarpin/i, "Chaussures"],
   [/sac|valise|bagage|portefeuille|ceinture|lunette|chapeau|casquette|écharpe|foulard|accessoire/i, "Accessoires & Bagagerie"],
   [/montre|bijou|collier|bracelet|bague|boucle/i, "Montres & Bijoux"],
