@@ -1,7 +1,7 @@
 {
-  "version": "3.8.38",
-  "notes": "Leboncoin : petite clochette (désactivable) quand il ne reste qu'à publier, annonces toujours en français, catégorie « Linge de maison » pour les parures de lit, listes « Univers / Produit » choisies d'après le titre.",
+  "version": "3.8.40",
+  "notes": "Leboncoin : prix conseillé déjà rempli (fiche, sinon environ 4,5 × le prix d'achat), les listes obligatoires (Univers, Produit…) ne restent plus jamais vides, et le bouton Facebook Marketplace marche dans l'onglet « Postés » (articles déjà sur Leboncoin).",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-14",
+  "releaseDate": "2026-12-15",
   "minVersion": "3.0.0"
 }

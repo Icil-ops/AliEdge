@@ -305,13 +305,24 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     coussin: ["coussin", "oreiller", "housse de coussin"],
     "linge de lit": ["drap", "couette", "parure", "taie"],
     plaid: ["plaid", "couverture", "jete de", "jete canape"],
-    lampe: ["lampe", "abat jour", "suspension", "luminaire", "applique", "lampadaire"],
+    lampe: ["lampe", "abat jour", "suspension lumineuse", "lustre", "luminaire", "applique", "lampadaire"],
     sac: ["sac", "cabas", "pochette", "besace", "bandouliere"],
     bijou: ["bijou", "collier", "bracelet", "bague", "boucle"],
     decoration: ["decoration", "deco", "couronne", "guirlande", "boule de noel", "bougie", "vase", "cadre", "photophore", "bougeoir"],
     bougie: ["bougie", "photophore", "bougeoir", "chandelle"],
-    luminaire: ["lampe", "luminaire", "suspension", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
-    eclairage: ["lampe", "luminaire", "suspension", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
+    mural: ["mural", "murale", "tenture", "macrame", "suspension murale", "miroir", "tableau", "affiche", "cadre", "deco murale"],
+    decoratif: ["decoration", "deco", "tenture", "macrame", "suspension murale", "statue", "figurine", "vase", "cadre", "bougeoir", "couronne", "attrape reve", "plante artificielle", "fleurs artificielles"],
+    objet: ["tenture", "macrame", "statue", "figurine", "vase", "bougeoir", "attrape reve", "boite", "panier"],
+    miroir: ["miroir"],
+    tableau: ["tableau", "toile", "tenture", "macrame", "tapisserie murale"],
+    toile: ["toile", "tenture", "macrame", "tapisserie murale", "suspension murale"],
+    poster: ["poster", "affiche", "estampe"],
+    "cadre photo": ["cadre photo", "porte photo", "cadre"],
+    "pele mele": ["pele mele", "porte photos", "pele-mele"],
+    panier: ["panier", "corbeille", "rangement en osier", "paniere"],
+    plante: ["plante artificielle", "fleurs artificielles", "fleur sechee", "bouquet"],
+    luminaire: ["lampe", "luminaire", "suspension lumineuse", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
+    eclairage: ["lampe", "luminaire", "suspension lumineuse", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
     vaisselle: ["vaisselle", "assiette", "tasse", "mug", "bol", "couverts", "verres a ", "verre a ", "carafe", "theiere", "plat de service"],
   };
   // Mots trop courants pour choisir une liste à eux seuls (« sur une table », « pour la maison »…).
@@ -347,7 +358,18 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (!cands.length) cands = leaves().filter((x) => x.closest('[role="listbox"], [role="menu"], ul') && x.children.length === 0 && (x.textContent || "").length < 60);
     let best = null, bestSc = 0;
     for (const c of cands) { const sc = optionScore(c.textContent, title, desc, cat); if (sc > bestSc) { best = c; bestSc = sc; } }
-    if (!best) best = cands.find((c) => /^autres?\b/.test(pnorm(c.textContent))) || null;
+    // Rien ne colle (nouveau produit, liste inconnue) : on ne bloque jamais sur une liste obligatoire.
+    // Ordre : « Autre(s) », un choix de la catégorie déjà retenue (« Objets de décoration » pour Décoration…),
+    // un choix générique (« décoration », « divers »), sinon le premier de la liste. Le membre peut le changer.
+    if (!best && cands.length) {
+      const txt = (c) => pnorm(c.textContent);
+      const catWords = pnorm(cat).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !WEAK_OPT.has(w)).map(psing);
+      best = cands.find((c) => /^autres?\b/.test(txt(c)))
+        || (catWords.length ? cands.find((c) => catWords.some((w) => txt(c).includes(w))) : null)
+        || cands.find((c) => /\b(deco|decoration|decoratifs?|divers)\b/.test(txt(c)))
+        || cands[0];
+      send({ type: "lbc:fillDiag", info: `liste obligatoire : aucun choix sûr pour « ${title.slice(0, 60)} » → « ${(best.textContent || "").trim()} » · vu ${cands.slice(0, 14).map((c) => (c.textContent || "").trim()).join(" | ")}` }).catch(() => {});
+    }
     if (!best) { await closeOpen(trig); return null; }
     const label = (best.textContent || "").trim();
     press(best.closest('[role="option"], li, button, label') || best);

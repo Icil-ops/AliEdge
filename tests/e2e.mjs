@@ -309,6 +309,11 @@ await ctx.route("**/*", async (route) => {
       <div><p>Univers *</p><button type="button" id="b-univ" onclick="document.getElementById('l-univ').hidden=false">Choisissez</button><ul id="l-univ" hidden>${["Vaisselle de table", "Linge de maison", "Bougies et bougeoirs", "Luminaires", "Objets de décoration", "Autre"].map((t) => `<li onclick="document.getElementById('b-univ').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul></div>
       <div><p>Matière</p><button type="button">Verre</button></div>
       <button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
+    if (url.pathname === "/deposer-une-annonce/details5" || url.pathname === "/deposer-une-annonce/details6") {
+      const opts = url.pathname.endsWith("5") ? ["Luminaires", "Objets de décoration", "Tableaux et miroirs", "Rangements"] : ["Vaisselle de table", "Linge de maison", "Décoration d'intérieur", "Jardin"];
+      if (url.searchParams.get("p") === "murale") return html(`<main><h2>Dites-nous en plus</h2><div><p>Univers *</p><button type="button">Décoration murale</button></div><div><p>Produit *</p><button type="button" id="b-univ" onclick="document.getElementById('l-univ').hidden=false">Choisissez</button><ul id="l-univ" hidden>${["Cadre photo", "Miroir", "Pêle-mêle photo", "Poster", "Tableau et toile"].map((t) => `<li onclick="document.getElementById('b-univ').textContent=this.textContent;this.parentNode.hidden=true">${t}</li>`).join("")}</ul></div><button type="button">Continuer</button></main>`);
+      return html(`<main><h2>Dites-nous en plus</h2><div><p>Univers *</p><button type="button" id="b-univ" onclick="document.getElementById('l-univ').hidden=false">Choisissez</button><ul id="l-univ" hidden>${opts.map((t) => `<li onclick="document.getElementById('b-univ').textContent=this.textContent;this.parentNode.hidden=true">${t}</li>`).join("")}</ul></div><button type="button">Continuer</button></main>`);
+    }
     if (url.pathname === "/deposer-une-annonce/details3") return html(`<main><h2>Dites-nous en plus</h2>
       <section><p>Vos photos *</p><div class="grid">${[1, 2, 3, 4].map((i) => `<div><img src="https://img.leboncoin.fr/api/v1/lbcpb1/images/p${i}.jpg" width="200" height="200"><button type="button" aria-label="Modifier la photo"><svg width="10" height="10"></svg></button>${i === 1 ? "<span>Couverture</span>" : ""}</div>`).join("")}</div><p>Cliquez et déposez vos photos</p><input type="file" accept="image/*" multiple style="display:none"></section>
       <div class="r"><label>Produit<span>*</span></label><div><button type="button" role="combobox">Miniatures / Véhicules</button></div></div>
@@ -394,7 +399,7 @@ await ctx.route("**/*", async (route) => {
     if (body.action === "credits") return route.fulfill({ headers: cors, json: { remaining: 12, unlimited: false, plan: "pro", planLabel: "Pro" } });
     if (body.action === "vinpic:fiches" || body.action === "vinpic:fiche") {
       if (!vinpicAdmin) return route.fulfill({ status: 403, headers: cors, json: { error: "Réservé à l'administrateur.", code: "not_admin" } });
-      const fiche = (id) => ({ id, title: id === 31410 ? "Couronne de Noël artificielle multicolore" : "Guirlande lumineuse 10 m", brand: "Fyrta", description: "🎄 Jolie couronne de Noël pour la porte.\n\n✅ Parfait état, aucun défaut.\n\n📐 Dimensions : à compléter\n\n#couronnemurale #noel #decointerieur", price: 32.43, cost: 12.97, url: "https://www.temu.com/g-603513685917703.html", photos: [0, 1, 2].map((n) => `https://scalelab-backend-production.up.railway.app/fiches/${id}/photo/${n}?k=x`), createdAt: 1795766978, postedOn: [] });
+      const fiche = (id) => ({ id, title: id === 31410 ? "Couronne de Noël artificielle multicolore" : "Guirlande lumineuse 10 m", brand: "Fyrta", description: "🎄 Jolie couronne de Noël pour la porte.\n\n✅ Parfait état, aucun défaut.\n\n📐 Dimensions : à compléter\n\n#couronnemurale #noel #decointerieur", price: id === 31410 ? 32.43 : null, cost: id === 31410 ? 12.97 : 3.9, url: "https://www.temu.com/g-603513685917703.html", photos: [0, 1, 2].map((n) => `https://scalelab-backend-production.up.railway.app/fiches/${id}/photo/${n}?k=x`), createdAt: 1795766978, postedOn: [] });
       if (body.action === "vinpic:fiche") return route.fulfill({ headers: cors, json: fiche(body.id) });
       return route.fulfill({ headers: cors, json: body.cursor ? { fiches: [fiche(31408)], next: null, total: 3 } : { fiches: [fiche(31410), fiche(31409)], next: 2, total: 3 } });
     }
@@ -1219,6 +1224,12 @@ async function extTab(before, flowUrl, finalRe) {
   const markState = { hidden: await bp.evaluate(() => document.querySelector('[data-row="1"]').hidden), done: await bp.locator("#bpn-done").innerText(), saved: lbcPosts.some((p) => p.item_key === "https://www.shein.com/sac-p-9.html") };
   await bp.click('[data-bptab="done"]');
   markState.visibleInDone = await bp.evaluate(() => !document.querySelector('[data-row="1"]').hidden && document.querySelector('[data-row="0"]').hidden);
+  // « Postés » = déjà sur Leboncoin seulement : coché là, l'article part sur Facebook Marketplace (capture du 15/12).
+  await bp.evaluate(() => { const c = document.querySelector('[data-bp="0"]'); c.checked = false; c.dispatchEvent(new Event("change", { bubbles: true })); });
+  await bp.fill('[data-bpprice="1"]', "30");
+  markState.fbPosted = await bp.evaluate(() => ({ fb: !document.getElementById("bpfb").disabled, lbc: document.getElementById("bpgo").disabled, txt: document.getElementById("bpcount").textContent }));
+  await bp.evaluate(() => { const c = document.querySelector('[data-bp="1"]'); c.checked = false; c.dispatchEvent(new Event("change", { bubbles: true })); const z = document.querySelector('[data-bp="0"]'); z.checked = true; z.dispatchEvent(new Event("change", { bubbles: true })); });
+  check("Leboncoin, onglet « Postés » : un article déjà sur Leboncoin coché → Facebook Marketplace actif, Leboncoin non (capture du 15/12)", markState.fbPosted.fb && markState.fbPosted.lbc && /Facebook/.test(markState.fbPosted.txt), JSON.stringify(markState.fbPosted));
   await bp.click('[data-mark="1"]');
   await bp.waitForFunction(() => document.querySelector('#bpn-done')?.textContent === "0", null, { timeout: 5000 }).catch(() => {});
   markState.back = !lbcPosts.some((p) => p.item_key === "https://www.shein.com/sac-p-9.html");
@@ -1288,6 +1299,28 @@ async function extTab(before, flowUrl, finalRe) {
   const u = await pg.evaluate(() => document.getElementById("b-univ").textContent);
   check("Leboncoin, liste « Univers * » : bougies LED → Bougies et bougeoirs (jamais Vaisselle de table)", u === "Bougies et bougeoirs", u);
   await pg.close(); await sw.close();
+}
+
+// Nouveaux produits (capture du 15/12) : la liste « Univers * » ne doit jamais rester vide et bloquer la suite.
+{
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  const pick = async (path, listing) => {
+    await sw.evaluate((l) => chrome.storage.local.set({ ae_lbc_listing: { ...l, price: 34, photos: [], from: "barapics", at: Date.now() } }), listing);
+    const pg = await ctx.newPage();
+    await pg.goto(`https://www.leboncoin.fr/deposer-une-annonce/${path}`);
+    await pg.waitForFunction(() => document.getElementById("b-univ").textContent !== "Choisissez", null, { timeout: 20000 }).catch(() => {});
+    const v = await pg.evaluate(() => document.getElementById("b-univ").textContent);
+    await pg.close();
+    return v;
+  };
+  const u1 = await pick("details5", { title: "Suspension murale boheme paille tressee et franges ecru", description: "Tenture murale au style bohème en paille tressée.", category: "Décoration", bpKey: "vp:20" });
+  const u2 = await pick("details6", { title: "Carillon a vent en bambou", description: "Joli carillon pour le jardin ou le balcon.", category: "Décoration", bpKey: "vp:21" });
+  check("Leboncoin, « Univers * » d'un nouveau produit : tenture murale → Objets de décoration (jamais Luminaires)", u1 === "Objets de décoration", u1);
+  const u3 = await pick("details5?p=murale", { title: "Guirlande murale macrame feuilles vert et blanc boheme", description: "Guirlande murale en macramé tissé de style bohème, feuilles frangées suspendues le long d'un fil orné de perles en bois.", category: "Décoration", bpKey: "vp:22" });
+  check("Leboncoin, « Produit * » (Décoration murale) : macramé → Tableau et toile, jamais bloqué (capture du 15/12)", u3 === "Tableau et toile", u3);
+  check("Leboncoin, « Univers * » sans mot reconnu : choix de la catégorie (Décoration d'intérieur), jamais vide", u2 === "Décoration d'intérieur", u2);
+  await sw.close();
 }
 
 // Étape « Commençons par l'essentiel » : catégorie choisie dans le menu en deux colonnes (jamais « Immobilier » laissé par défaut).
@@ -1441,6 +1474,9 @@ if (process.env.AE_SITE_APP) {
   for (const i of [1, 2]) await bp.uncheck(`[data-bp="${i}"]`);
   await bp.check('[data-bp="1"]');
   const suggested = await bp.inputValue('[data-bpprice="0"]').catch(() => "");
+  // Fiche sans prix conseillé : 4,5 × le prix d'achat (3,90 € → 18 €), déjà rempli sans rien cocher (demande du 15/12).
+  const noPrice = await bp.evaluate(() => { const r = [...document.querySelectorAll("[data-row]")].find((x) => /Guirlande/.test(x.textContent)); return r?.querySelector("[data-bpprice]")?.value || ""; });
+  check("fiche Vinpic sans prix : prix de départ = 4,5 × le prix d'achat, déjà rempli", noPrice === "18", noPrice);
   await bp.fill('[data-bpprice="0"]', "29");
   await bp.waitForTimeout(900);
   await bp.screenshot({ path: path.join(shots || os.tmpdir(), "vinpic-leboncoin.png") }).catch(() => {});
@@ -1458,7 +1494,7 @@ if (process.env.AE_SITE_APP) {
     next = await dep.evaluate(() => ({ t: document.querySelector("[name=subject]")?.value, p: document.querySelector("[name=price]")?.value })).catch(() => ({}));
   }
   const posted = (await bp.evaluate(() => chrome.storage.local.get("ae_lbc_posted")))?.ae_lbc_posted || {};
-  check("file Leboncoin : recherche, tout cocher au prix conseillé, annonce suivante ouverte seule après la publication", visibleSearch === 2 && allChecked === 3 && next.t === "Guirlande lumineuse 10 m" && next.p === "32" && !!posted["bp:vp:31410"] && lbcPosts.some((p) => p.item_key === "vp:31410" && p.price === 29), JSON.stringify({ visibleSearch, allChecked, next, posted: Object.keys(posted), lbcPosts }));
+  check("file Leboncoin : recherche, tout cocher au prix conseillé, annonce suivante ouverte seule après la publication", visibleSearch === 2 && allChecked === 3 && next.t === "Guirlande lumineuse 10 m" && next.p === "18" && !!posted["bp:vp:31410"] && lbcPosts.some((p) => p.item_key === "vp:31410" && p.price === 29), JSON.stringify({ visibleSearch, allChecked, next, posted: Object.keys(posted), lbcPosts }));
   check("admin : fiches Vinpic listées (avec « voir plus »), prix conseillé repris, texte sans hashtags ni « à compléter », dépôt rempli", /Vinpic/.test(title) && rows1 === 2 && rows2 === 3 && suggested === "32" && filled.t === "Couronne de Noël artificielle multicolore" && filled.p === "29" && /Parfait état/.test(filled.d || "") && !/#|compléter/.test(filled.d || "") && (l.photos || []).length === 3, JSON.stringify({ title, rows1, rows2, suggested, filled, photos: (l.photos || []).length }).slice(0, 600));
   await bp.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:stopQueue" }));
   await dep?.close();

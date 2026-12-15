@@ -1281,7 +1281,7 @@ async function bpArticles({ cursor = 0, source = "" } = {}) {
   const cache = (await chrome.storage.local.get("ae_bp_articles")).ae_bp_articles;
   const vp = source === "barapics" || (cache?.admin === false && Date.now() - (cache.at || 0) < 864e5) ? null : await vinpicPage(cursor);
   if (vp && vp !== "no") {
-    const list = (vp.fiches || []).map((f) => ({ key: `vp:${f.id}`, vinpicId: f.id, title: String(f.title || "").slice(0, 200), url: f.url, supplierPrice: f.cost ? `${String(f.cost).replace(".", ",")} €` : null, suggested: f.price ? Math.round(f.price) : null, at: f.createdAt ? new Date(f.createdAt * 1000).toISOString() : null, photos: f.photos || [], postedOn: f.postedOn || [] }));
+    const list = (vp.fiches || []).map((f) => ({ key: `vp:${f.id}`, vinpicId: f.id, title: String(f.title || "").slice(0, 200), url: f.url, supplierPrice: f.cost ? `${String(f.cost).replace(".", ",")} €` : null, suggested: f.price ? Math.round(f.price) : suggestFromCost(f.cost), at: f.createdAt ? new Date(f.createdAt * 1000).toISOString() : null, photos: f.photos || [], postedOn: f.postedOn || [] }));
     const prev = cursor > 0 && cache?.admin ? cache.list || [] : [];
     await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: true, list: [...prev, ...list] } });
     return { source: "vinpic", next: vp.next ?? null, total: vp.total || list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Fiche sans titre", supplierPrice: a.supplierPrice, suggested: a.suggested, at: a.at, count: a.photos.length, thumbs: a.photos.slice(0, 3), posted: !!posted[`bp:${a.key}`], postedOn: a.postedOn })) };
@@ -1314,10 +1314,12 @@ async function bpArticles({ cursor = 0, source = "" } = {}) {
   else await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: vp === "no" || cache?.admin === false ? false : null, list } });
   return { source: "barapics", next: null, total: list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Article sans titre", supplierPrice: a.supplierPrice, suggested: (a.listing?.price ? Math.round(a.listing.price) : null) || suggestFromCost(a.supplierPrice), hasListing: !!a.listing, at: a.at, count: a.paths.length, thumbs: a.paths.slice(0, 3).map((p) => signed[p]).filter(Boolean), posted: !!posted[`bp:${a.key}`] })) };
 }
-/** Prix conseillé à partir du prix d'achat (« 7,90 € ») : environ 2,5 fois, arrondi à l'euro, 5 € minimum. Modifiable. */
+/** Prix conseillé quand la fiche n'en donne pas : environ 4,5 fois le prix d'achat (« 7,90 € »), comme le moteur photo
+ *  le conseille (demande d'Ivan du 15/12), arrondi à l'euro, 5 € minimum. Toujours modifiable avant de publier. */
+export const SUGGEST_RATIO = 4.5;
 function suggestFromCost(v) {
-  const n = Number(String(v || "").replace(/[^\d,.]/g, "").replace(",", "."));
-  return n > 0 && n < 5000 ? Math.max(5, Math.round(n * 2.5)) : null;
+  const n = Number(String(v ?? "").replace(/[^\d,.]/g, "").replace(",", "."));
+  return n > 0 && n < 5000 ? Math.max(5, Math.round(n * SUGGEST_RATIO)) : null;
 }
 /** Texte Vinpic (écrit pour Vinted) adapté à Leboncoin : sans hashtags ni lignes « à compléter ». */
 function lbcText(desc) {
@@ -1338,7 +1340,7 @@ async function listingFromBarapics({ key, price }) {
     if (!(f?.photos || []).length) throw err("Photos Vinpic indisponibles pour cette fiche.");
     const title = cleanTitle(f.title) || "Article";
     return {
-      bpKey: key, title, description: lbcText(f.description) || title, price: Number(price) > 0 ? Math.round(Number(price)) : (f.price ? Math.round(f.price) : null),
+      bpKey: key, title, description: lbcText(f.description) || title, price: Number(price) > 0 ? Math.round(Number(price)) : (f.price ? Math.round(f.price) : suggestFromCost(f.cost)),
       brand: f.brand && !/^sans marque|no brand/i.test(f.brand) ? f.brand : null, condition: null, photos: f.photos.slice(0, 10), from: "barapics",
     };
   }

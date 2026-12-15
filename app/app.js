@@ -831,22 +831,24 @@ function bpRows(list, from) {
       <span class="bp-thumb">${a.thumbs[0] ? `<img src="${esc(a.thumbs[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}${a.count > 1 ? `<i>${a.count}</i>` : ""}</span>
       <span class="bp-info"><b>${esc(a.title)}</b><span class="small muted">${a.supplierPrice ? `Acheté ${esc(a.supplierPrice)}` : `${a.count} photo${a.count > 1 ? "s" : ""}`}${a.posted ? " · déjà publié" : ""}</span></span>
       <button type="button" class="bp-mark" data-mark="${i}" title="${a.posted ? "Remettre dans « À poster »" : "Classer dans « Postés » (déjà sur Leboncoin)"}">${a.posted ? "↩" : "✓ Posté"}</button>
-      <span class="bp-price"><input class="input num" type="number" inputmode="decimal" min="1" max="99999" step="1" placeholder="${a.suggested ? esc(a.suggested) : "Prix"}" data-bpprice="${i}" value="${esc(prices[a.key] || "")}" aria-label="Prix en euros"><span class="muted">€</span></span>
+      <span class="bp-price"><input class="input num" type="number" inputmode="decimal" min="1" max="99999" step="1" placeholder="${a.suggested ? esc(a.suggested) : "Prix"}" data-bpprice="${i}" value="${esc(prices[a.key] || (a.suggested ? String(a.suggested) : ""))}" aria-label="Prix en euros"><span class="muted">€</span></span>
     </label>`; }).join("");
 }
 function bindLeboncoin() {
   const cityIn = document.querySelector('#view [data-set="lbcCity"], [data-set="lbcCity"]');
   if (cityIn) cityIn.addEventListener("change", () => saveSettings({ lbcCity: cityIn.value.replace(/\s+/g, " ").trim() }).then(() => toast(cityIn.value.trim() ? `Ville des annonces : ${cityIn.value.trim()}` : "Ville retirée : Leboncoin garde celle de ton compte")));
   const list = state.bp?.list || [];
-  const picked = () => [...document.querySelectorAll("[data-bp]")].filter((c) => c.checked && !list[Number(c.dataset.bp)]?.posted).map((c) => ({ a: list[Number(c.dataset.bp)], price: Number(document.querySelector(`[data-bpprice="${c.dataset.bp}"]`)?.value) || 0 }));
+  // « Postés » = déjà sur Leboncoin seulement : ces articles restent proposables sur Facebook Marketplace.
+  const picked = (withPosted = false) => [...document.querySelectorAll("[data-bp]")].filter((c) => c.checked && (withPosted || !list[Number(c.dataset.bp)]?.posted)).map((c) => ({ a: list[Number(c.dataset.bp)], price: Number(document.querySelector(`[data-bpprice="${c.dataset.bp}"]`)?.value) || 0 }));
   const update = () => {
-    const p = picked(), missing = p.filter((x) => !x.price).length;
+    const p = picked(), all = picked(true), missing = p.filter((x) => !x.price).length, missingAll = all.filter((x) => !x.price).length;
     const go = document.getElementById("bpgo"), count = document.getElementById("bpcount");
     if (!go) return;
     go.disabled = !p.length || missing > 0;
-    const fb = document.getElementById("bpfb"); if (fb) fb.disabled = go.disabled;
+    const fb = document.getElementById("bpfb"); if (fb) fb.disabled = !all.length || missingAll > 0;
     go.textContent = p.length > 1 ? `Publier les ${p.length} sur Leboncoin` : "Publier sur Leboncoin";
-    count.textContent = !p.length ? "Aucun article choisi" : missing ? `Indique le prix de ${missing > 1 ? `${missing} articles` : "l'article choisi"}` : `${p.length} article${p.length > 1 ? "s" : ""} prêt${p.length > 1 ? "s" : ""} : ils s'ouvrent l'un après l'autre`;
+    const onlyPosted = all.length && !p.length;
+    count.textContent = !all.length ? "Aucun article choisi" : missingAll ? `Indique le prix de ${missingAll > 1 ? `${missingAll} articles` : "l'article choisi"}` : onlyPosted ? `${all.length} article${all.length > 1 ? "s" : ""} déjà sur Leboncoin : publie-${all.length > 1 ? "les" : "le"} sur Facebook Marketplace` : `${all.length} article${all.length > 1 ? "s" : ""} prêt${all.length > 1 ? "s" : ""} : ils s'ouvrent l'un après l'autre`;
   };
   const rowsEl = document.getElementById("bprows");
   rowsEl?.addEventListener("input", (e) => {
@@ -951,7 +953,7 @@ function bindLeboncoin() {
   });
   // Même sélection sur Facebook Marketplace (formulaire rempli par AliEdge, tu publies). Les prix restent pour Leboncoin.
   document.getElementById("bpfb")?.addEventListener("click", async (e) => {
-    const b = e.currentTarget, items = picked().map((x) => ({ key: x.a.key, price: x.price }));
+    const b = e.currentTarget, items = picked(true).map((x) => ({ key: x.a.key, price: x.price }));
     b.disabled = true; b.textContent = "Rédaction de l'annonce…";
     try {
       await saveSettings({ facebook: true });
