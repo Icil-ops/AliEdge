@@ -309,6 +309,24 @@ await ctx.route("**/*", async (route) => {
       <div><p>Univers *</p><button type="button" id="b-univ" onclick="document.getElementById('l-univ').hidden=false">Choisissez</button><ul id="l-univ" hidden>${["Vaisselle de table", "Linge de maison", "Bougies et bougeoirs", "Luminaires", "Objets de décoration", "Autre"].map((t) => `<li onclick="document.getElementById('b-univ').textContent='${t}';this.parentNode.hidden=true">${t}</li>`).join("")}</ul></div>
       <div><p>Matière</p><button type="button">Verre</button></div>
       <button type="button" onclick="document.body.dataset.cont='1'">Continuer</button></main>`);
+    // Ameublement (capture du 19/12) : « Type * » et « Produit * » partagent UNE liste dont Leboncoin réutilise les éléments,
+    // « Quantité * » est un champ à taper. Bout de canapé = Table › Bout de canapé, jamais « Canapé et fauteuil ».
+    if (url.pathname === "/deposer-une-annonce/details7") return html(`<main><h2>Dites-nous en plus</h2>
+      <div><p>Type *</p><button type="button" role="combobox" aria-controls="pl" id="b-type">Choisissez</button></div>
+      <div><p>Produit *</p><button type="button" role="combobox" aria-controls="pl" id="b-prod">Choisissez</button></div>
+      <div><p>Pièce</p><button type="button" role="combobox">Salon</button></div>
+      <div><p>Quantité *</p><input type="text" inputmode="numeric" id="q"></div>
+      <ul id="pl" role="listbox" hidden>${[0, 1, 2, 3, 4, 5].map(() => "<li role=\"option\"></li>").join("")}</ul>
+      <script>
+        const OPTS = { type: ["Canapé et fauteuil", "Chaise", "Table", "Rangement", "Lit"], Table: ["Table basse", "Table à manger", "Table d'appoint", "Bout de canapé", "Console"], other: ["Canapé", "Fauteuil", "Pouf"] };
+        let target = null;
+        const pl = document.getElementById("pl");
+        const open = (b, list) => { target = b; [...pl.children].forEach((li, i) => { li.textContent = list[i] || ""; li.hidden = !list[i]; }); pl.hidden = false; };
+        document.getElementById("b-type").onclick = (e) => open(e.currentTarget, OPTS.type);
+        document.getElementById("b-prod").onclick = (e) => { const t = document.getElementById("b-type").textContent; if (t === "Choisissez") return; open(e.currentTarget, t === "Table" ? OPTS.Table : OPTS.other); };
+        pl.onclick = (e) => { const li = e.target.closest("li"); if (!li || !target) return; target.textContent = li.textContent; if (target.id === "b-type") document.getElementById("b-prod").textContent = "Choisissez"; pl.hidden = true; };
+      </script>
+      <button type="button">Continuer</button></main>`);
     if (url.pathname === "/deposer-une-annonce/details5" || url.pathname === "/deposer-une-annonce/details6") {
       const opts = url.pathname.endsWith("5") ? ["Luminaires", "Objets de décoration", "Tableaux et miroirs", "Rangements"] : ["Vaisselle de table", "Linge de maison", "Décoration d'intérieur", "Jardin"];
       if (url.searchParams.get("p") === "murale") return html(`<main><h2>Dites-nous en plus</h2><div><p>Univers *</p><button type="button">Décoration murale</button></div><div><p>Produit *</p><button type="button" id="b-univ" onclick="document.getElementById('l-univ').hidden=false">Choisissez</button><ul id="l-univ" hidden>${["Cadre photo", "Miroir", "Pêle-mêle photo", "Poster", "Tableau et toile"].map((t) => `<li onclick="document.getElementById('b-univ').textContent=this.textContent;this.parentNode.hidden=true">${t}</li>`).join("")}</ul></div><button type="button">Continuer</button></main>`);
@@ -338,6 +356,10 @@ await ctx.route("**/*", async (route) => {
       document.getElementById("loc").addEventListener("input", (e) => { const v = e.target.value.toLowerCase(); sug.innerHTML = v.length > 2 ? ["Paris 15e Arrondissement 75015", "Paris 75000", "Parisot 81310"].filter((c) => c.toLowerCase().startsWith(v)).map((c) => '<li role="option">' + c + '</li>').join("") : ""; });
       sug.addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; document.getElementById("loc").value = li.textContent; document.body.dataset.picked = li.textContent; sug.innerHTML = ""; });
     </script>`);
+    if (url.pathname === "/deposer-une-annonce/livraison") return html(`<main><h2>Mode de remise</h2>
+      <label><input type="checkbox" id="cb-main" checked> Remise en main propre</label>
+      <div><span>Livraison</span><p>Proposez l'envoi par la poste à vos acheteurs</p><button type="button" role="switch" id="sw-liv" aria-checked="false" onclick="this.setAttribute('aria-checked', String(this.getAttribute('aria-checked') !== 'true'))"></button></div>
+      <button type="button">Continuer</button></main>`);
     if (url.pathname === "/deposer-une-annonce/confirmation") return html(`<main><h2>Votre annonce sera en ligne dans quelques secondes</h2><button type="button">Déposer une nouvelle annonce</button></main>`);
     if (url.pathname === "/deposer-une-annonce/fin") return html(`<main><h2>Description et prix</h2><label>Description de l'annonce * <textarea name="body">Texte rédigé par IA</textarea></label><label>Prix de vente souhaité * <input name="price" value="55"></label><p>En cliquant sur "Continuer", je confirme l'exactitude des informations.</p><button type="button" id="pub" onclick="this.dataset.clicked=1">Publier</button><button type="button" id="cont" onclick="this.dataset.clicked=1">Continuer</button></main><script>setTimeout(() => { const t = document.querySelector('[name=body]'); t.value = 'Texte rédigé par IA (bis)'; }, 2500)</script>`);
     if (url.pathname.startsWith("/deposer-une-annonce")) return html(`<main><h1>Déposer une annonce</h1><label>Titre <input name="subject"></label><label>Description <textarea name="body"></textarea></label><label>Prix <input name="price"></label><button type="button" onclick="document.querySelector('main').innerHTML='<h1>Merci !</h1><p>Votre annonce est en cours de validation.</p>'">Publier</button></main>`);
@@ -1319,6 +1341,15 @@ async function extTab(before, flowUrl, finalRe) {
   check("Leboncoin, « Univers * » d'un nouveau produit : tenture murale → Objets de décoration (jamais Luminaires)", u1 === "Objets de décoration", u1);
   const u3 = await pick("details5?p=murale", { title: "Guirlande murale macrame feuilles vert et blanc boheme", description: "Guirlande murale en macramé tissé de style bohème, feuilles frangées suspendues le long d'un fil orné de perles en bois.", category: "Décoration", bpKey: "vp:22" });
   check("Leboncoin, « Produit * » (Décoration murale) : macramé → Tableau et toile, jamais bloqué (capture du 15/12)", u3 === "Tableau et toile", u3);
+  {
+    await sw.evaluate((l) => chrome.storage.local.set({ ae_lbc_listing: { ...l, price: 37, photos: [], from: "barapics", at: Date.now() } }), { title: "Bout de canape a roulettes forme C metal noir et bois", description: "Bout de canapé pratique en forme de C, structure en métal noir et deux plateaux effet bois, se glisse sous le canapé.", category: "Ameublement", bpKey: "vp:23" });
+    const pg = await ctx.newPage();
+    await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/details7");
+    await pg.waitForFunction(() => document.getElementById("b-prod").textContent !== "Choisissez" && document.getElementById("q").value, null, { timeout: 25000 }).catch(() => {});
+    const r = await pg.evaluate(() => ({ type: document.getElementById("b-type").textContent, prod: document.getElementById("b-prod").textContent, q: document.getElementById("q").value }));
+    await pg.close();
+    check("Leboncoin, Ameublement : bout de canapé → Type Table, Produit Bout de canapé / Table d'appoint, Quantité 1 (capture du 19/12)", r.type === "Table" && /^(Bout de canapé|Table d'appoint)$/.test(r.prod) && r.q === "1", JSON.stringify(r));
+  }
   check("Leboncoin, « Univers * » sans mot reconnu : choix de la catégorie (Décoration d'intérieur), jamais vide", u2 === "Décoration d'intérieur", u2);
   await sw.close();
 }
@@ -1344,6 +1375,17 @@ async function extTab(before, flowUrl, finalRe) {
   await pg.waitForFunction(() => !!document.body.dataset.cat, null, { timeout: 15000 }).catch(() => {});
   const r3 = await pg.evaluate(() => document.body.dataset.cat || "");
   check("Leboncoin, menu des catégories : parure de lit → Maison & Jardin › Linge de maison", r3 === "Maison & Jardin>Linge de maison", r3);
+  // Statues (capture du 19/12) : « statues » au pluriel et « un bel ensemble » dans la description → Décoration, jamais Vêtements.
+  await sw.evaluate(() => chrome.storage.local.set({ ae_lbc_listing: { title: "Lot 3 statues visages abstraits resine effet pierre beige", description: "Lot de trois sculptures contemporaines représentant des visages abstraits, idéale pour créer un bel ensemble harmonieux.", price: 39, photos: [], from: "barapics", bpKey: "vp:24", at: Date.now() } }));
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/essentiel");
+  await pg.waitForFunction(() => !!document.body.dataset.cat, null, { timeout: 15000 }).catch(() => {});
+  const r4 = await pg.evaluate(() => document.body.dataset.cat || "");
+  check("Leboncoin, menu des catégories : lot de statues → Maison & Jardin › Décoration (jamais Vêtements, capture du 19/12)", r4 === "Maison & Jardin>Décoration", r4);
+  // Dernière étape : la livraison est TOUJOURS activée (demande du 19/12), sans toucher à « Remise en main propre ».
+  await pg.goto("https://www.leboncoin.fr/deposer-une-annonce/livraison");
+  await pg.waitForFunction(() => document.getElementById("sw-liv").getAttribute("aria-checked") === "true", null, { timeout: 15000 }).catch(() => {});
+  const ship = await pg.evaluate(() => ({ liv: document.getElementById("sw-liv").getAttribute("aria-checked"), main: document.getElementById("cb-main").checked }));
+  check("Leboncoin, dernière étape : livraison activée automatiquement, remise en main propre inchangée", ship.liv === "true" && ship.main === true, JSON.stringify(ship));
   // Annonce en portugais (fiche Vinpic, capture du 14/12) : avertissement rouge dans le panneau, jamais remplie en silence.
   await sw.evaluate(() => chrome.runtime.sendMessage({ type: "lbc:saveListing", listing: { title: "Manta de sofa pelo macio cru riscas onduladas relevo", description: "Manta felpuda e aconchegante em tom cru, com textura peluda muito suave. É perfeita para se aconchegar nos dias mais frios no sofá.", price: 35, photos: [], from: "barapics", bpKey: "vp:16" } }));
   const warn = await sw.evaluate(async () => (await chrome.storage.local.get("ae_lbc_listing")).ae_lbc_listing?.notFrench);

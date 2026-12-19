@@ -323,6 +323,9 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     plante: ["plante artificielle", "fleurs artificielles", "fleur sechee", "bouquet"],
     luminaire: ["lampe", "luminaire", "suspension lumineuse", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
     eclairage: ["lampe", "luminaire", "suspension lumineuse", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
+    table: ["table d appoint", "table basse", "table de chevet", "boutde", "gueridon", "console", "table a manger", "table pliante"],
+    appoint: ["table d appoint", "boutde", "gueridon"],
+    chevet: ["tablechevet", "boutdelit"],
     vaisselle: ["vaisselle", "assiette", "tasse", "mug", "bol", "couverts", "verres a ", "verre a ", "carafe", "theiere", "plat de service"],
   };
   // Mots trop courants pour choisir une liste à eux seuls (« sur une table », « pour la maison »…).
@@ -343,19 +346,39 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       if (!weak && cat && re.test(cat)) sc += 2;
     }
     for (const [k, syns] of Object.entries(OPT_SYNONYMS)) {
-      if (!o.includes(k)) continue;
+      if (!(k === "table" ? /\btables?\b/ : new RegExp(`\\b${k}`)).test(o)) continue;
       if (syns.some((x) => title.includes(x))) sc += 5;
       else if (syns.some((x) => desc.includes(x))) sc += 1;
     }
     return sc;
   }
+  // Expressions qui trompent le choix par mots : « bout de canapé » est une table, pas un canapé.
+  const PHRASES = [[/\bbouts? de (canape|lit)\b/g, "table d appoint boutde$1"], [/\btables? de chevet\b/g, "table de chevet tablechevet"], [/\btables? d.appoint\b/g, "table d appoint"]];
+  const phrased = (t) => PHRASES.reduce((x, [re, to]) => x.replace(re, to), t);
+  /** La liste ouverte par ce bouton : celle qu'il pilote (aria-controls), sinon la liste visible la plus proche. */
+  function openList(trig) {
+    const id = trig.getAttribute("aria-controls") || trig.getAttribute("aria-owns");
+    const ctl = id && document.getElementById(id);
+    if (ctl && isVis(ctl)) return ctl;
+    const r = trig.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('[role="listbox"], [role="menu"]')].filter((b) => isVis(b) && !b.closest("#aliedge-lbc-deposit, #aliedge-beebs-sell"));
+    return boxes.sort((a, b) => Math.abs(a.getBoundingClientRect().top - r.bottom) - Math.abs(b.getBoundingClientRect().top - r.bottom))[0] || null;
+  }
+  const shownText = (trig) => pnorm(trig.tagName === "SELECT" ? trig.selectedOptions?.[0]?.textContent : trig.tagName === "INPUT" ? trig.value : trig.textContent);
   async function pickByText(trig, title, desc = "", cat = "") {
+    title = phrased(title); desc = phrased(desc);
     const before = new Set(leaves());
     press(trig);
     if (trig.tagName === "INPUT") { trig.focus(); trig.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", keyCode: 40, bubbles: true })); }
     await psleep(800);
-    let cands = leaves().filter((x) => !before.has(x) && x.children.length === 0 && (x.textContent || "").trim().length > 1 && (x.textContent || "").length < 60);
+    // Choix de LA liste ouverte par ce champ (Leboncoin réutilise les mêmes éléments d'une liste à l'autre : la
+    // différence avant / après ne suffit pas, on prenait les choix de « Type » pour « Produit », capture du 19/12).
+    const box = openList(trig);
+    let cands = box ? [...box.querySelectorAll('[role="option"]')].filter(isVis) : [];
+    if (box && !cands.length) cands = [...box.querySelectorAll(LEAVES)].filter((x) => isVis(x) && x.children.length === 0 && (x.textContent || "").trim().length > 1);
+    if (!cands.length) cands = leaves().filter((x) => !before.has(x) && x.children.length === 0 && (x.textContent || "").trim().length > 1 && (x.textContent || "").length < 60);
     if (!cands.length) cands = leaves().filter((x) => x.closest('[role="listbox"], [role="menu"], ul') && x.children.length === 0 && (x.textContent || "").length < 60);
+    cands = cands.filter((x) => !trig.contains(x));
     let best = null, bestSc = 0;
     for (const c of cands) { const sc = optionScore(c.textContent, title, desc, cat); if (sc > bestSc) { best = c; bestSc = sc; } }
     // Rien ne colle (nouveau produit, liste inconnue) : on ne bloque jamais sur une liste obligatoire.
@@ -374,6 +397,9 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     const label = (best.textContent || "").trim();
     press(best.closest('[role="option"], li, button, label') || best);
     await psleep(600);
+    // Vérifié : le champ affiche bien le choix (sinon on n'annonce rien et on réessaie).
+    const now = shownText(trig);
+    if (trig.tagName !== "INPUT" && (!now || /^(choisi(r|ssez)|s.lectionne[rz]?)/.test(now))) { await closeOpen(trig); return null; }
     return label;
   }
 
@@ -573,7 +599,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/\b(montre|bijou|bijoux|bague|collier|bracelet|boucles? d.oreilles?|pendentif|broche)/, "mode", [/^montres/, /bijoux/]],
     [/\b(chaussures?|baskets?|bottes?|bottines?|sandales?|escarpins?|sneakers?|santiags?|mocassins?|derbies|chaussons?|tongs?)\b/, "mode", [/^chaussures/]],
     [/\b(sacs?|sacoche|valise|bagage|portefeuille|porte.monnaie|ceinture|echarpe|foulard|bandana|bonnet|cagoule|casquette|beret|chapeau|lunettes|gants|cravate|parapluie)\b/, "mode", [/^accessoires/, /bagagerie/]],
-    [/\b(robe|jupe|pull|sweat|hoodie|veste|manteau|doudoune|parka|blouson|trench|cardigan|gilet|chemise|chemisier|blouse|t.shirt|tee.shirt|top|debardeur|bustier|corset|jean|pantalon|jogging|legging|short|combinaison|ensemble|pyjama|maillot|lingerie|soutien.gorge|poncho|cape|blazer|costume|vetements?)\b/, "mode", [/^vetements/]],
+    [/\b(robe|jupe|pull|sweat|hoodie|veste|manteau|doudoune|parka|blouson|trench|cardigan|gilet|chemise|chemisier|blouse|t.shirt|tee.shirt|top|debardeur|bustier|corset|jean|pantalon|jogging|legging|short|combinaison|ensemble (?:pull|short|pantalon|jogging|survetement|veste)|pyjama|maillot|lingerie|soutien.gorge|poncho|cape|blazer|costume|vetements?)\b/, "mode", [/^vetements/]],
     [/\b(telephone|iphone|smartphone|coque|chargeur|ecouteurs?|airpods|montre connectee)\b/, "electronique", [/^accessoires telephone/, /^telephones/]],
     [/\b(console|playstation|ps[45]|xbox|nintendo|switch|manette)\b/, "electronique", [/^consoles/]],
     [/\b(jeux? video)\b/, "electronique", [/^jeux video/]],
@@ -581,7 +607,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/\b(tablette|liseuse|ipad|kindle)\b/, "electronique", [/^tablettes/]],
     [/\b(appareil photo|camera|enceinte|casque audio|barre de son|projecteur|videoprojecteur|platine|radio)\b/, "electronique", [/^photo/, /audio/]],
     [/\b(vaisselle|tasses?|mugs?|assiettes?|verres? a (?:vin|eau|pied|cocktail|biere|whisky)|service de verres|couverts|theiere|carafe|plateau)\b/, "maison & jardin", [/^arts de la table/]],
-    [/\b(tableau|peinture|toile|cadre|poster|affiche|deco|decoration|lampe|luminaire|vase|bougie|bougeoir|miroir|sculpture|statue|plaque|rideaux?|voilage|coussin|horloge|guirlande|tapis|sapin|photophore|attrape.reves|murale?|arbre de vie|suspension|applique)\b/, "maison & jardin", [/^decoration/]],
+    [/\b(tableau|peinture|toile|cadre|poster|affiche|deco|decoration|lampe|luminaire|vase|bougie|bougeoir|miroir|sculptures?|statues?|statuettes?|buste|plaque|rideaux?|voilage|coussin|horloge|guirlande|tapis|sapin|photophore|attrape.reves|murale?|arbre de vie|suspension|applique)\b/, "maison & jardin", [/^decoration/]],
     [/\b(meuble|chaise|fauteuil|canape|table basse|table|etagere|commode|armoire|bureau|tabouret|pouf|lit)\b/, "maison & jardin", [/^ameublement/]],
     [/\b(aspirateur|robot cuiseur|cafetiere|machine a cafe|bouilloire|grille.pain|friteuse|mixeur|micro.ondes|electromenager)\b/, "maison & jardin", [/electromenager/]],
     [/\b(plantes?|jardin|jardinage|pots? de fleurs?|arrosoir|barbecue)\b/, "maison & jardin", [/^plantes/, /jardin/]],
@@ -604,7 +630,12 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (tops.size < 8) return false;
     // D'abord le titre (et la catégorie d'origine), sinon la description.
     const source = pnorm(`${l.title || ""} ${(l.categoryPath || []).join(" ")} ${l.category || ""}`);
-    const rule = LBC_MENU.find(([re]) => re.test(source)) || LBC_MENU.find(([re]) => re.test(pnorm(String(l.description || "").slice(0, 400))));
+    // Pluriels (« statues », « bijoux ») comptent comme le singulier ; la description ne sert qu'en dernier recours,
+    // sans les mots trop vagues (« un bel ensemble harmonieux » ≠ vêtement : statues classées en Vêtements le 19/12).
+    const sing = (t) => t.replace(/\b([a-z]{3,}?)[sx]\b/g, "$1");
+    const hit = (t) => LBC_MENU.find(([re]) => re.test(t) || re.test(sing(t)));
+    const descSrc = pnorm(String(l.description || "").slice(0, 400)).replace(/\b(ensembles?|tops?|cape|maillot|jeu)\b/g, " ");
+    const rule = hit(source) || hit(descSrc);
     if (!rule) { send({ type: "lbc:fillDiag", info: `catégorie : aucune règle pour « ${(l.title || "").slice(0, 60)} »` }).catch(() => {}); return "none"; }
     const [, top, subs] = rule;
     const topEl = tops.get(top);
@@ -624,6 +655,35 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     }
     send({ type: "lbc:fillDiag", info: `catégorie : ${top} ouverte, sous-catégorie introuvable · vu ${cands.slice(0, 12).map((x) => cleanCat(x.textContent)).join(" | ")}` }).catch(() => {});
     return "none";
+  }
+
+  // ───────── Livraison : on active l'envoi (interrupteur, case à cocher ou choix « Livraison ») dès que l'étape s'affiche.
+  const SHIP_RE = /livraison|envoi (postal|par la poste)|exp[ée]dier/i;
+  const shipCtrls = () => [...document.querySelectorAll('[role="switch"], input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"]')]
+    .filter((c) => !c.closest("#aliedge-lbc-deposit, #aliedge-beebs-sell"))
+    .map((c) => {
+      // Texte du plus petit bloc autour de l'interrupteur qui en a un (jamais toute l'étape).
+      let box = c.closest("label") || (c.id && document.querySelector(`label[for="${c.id}"]`)) || null;
+      for (let e = c.parentElement, d = 0; !box && e && d < 4; e = e.parentElement, d++) if ((e.textContent || "").trim()) box = e;
+      const t = (box?.textContent || "").replace(/\s+/g, " ");
+      return { c, text: `${c.getAttribute("aria-label") || ""} ${t.length <= 200 ? t : ""}` };
+    })
+    .filter(({ c, text }) => (isVis(c) || isVis(c.closest("label") || c.parentElement)) && SHIP_RE.test(text) && !/main propre|retrait|sans livraison|d[ée]sactiver/i.test(text));
+  const isOn = (c) => c.matches("input") ? c.checked : c.getAttribute("aria-checked") === "true" || c.getAttribute("aria-pressed") === "true";
+  const shipSeen = () => [...document.querySelectorAll('[role="switch"], input[type="checkbox"], [role="checkbox"]')].slice(0, 8).map((c) => (c.closest("label")?.textContent || c.parentElement?.textContent || c.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 50)).join(" | ");
+  /** "on" (activée), "miss" (étape livraison affichée mais rien de cliquable), "" (pas sur cette étape). */
+  function enableShipping() {
+    const page = document.body.innerText || "";
+    if (!/livraison|envoi postal|mode de remise/i.test(page)) return "";
+    const ctrls = shipCtrls();
+    if (!ctrls.length) return /mode de remise|activer la livraison|proposer la livraison|livraison\s*$/im.test(page) ? "miss" : "";
+    const { c } = ctrls.find((x) => /activer|propos|livraison/i.test(x.text)) || ctrls[0];
+    if (!isOn(c)) {
+      const target = c.matches("input") ? (c.closest("label") || c) : c;
+      press(target);
+      if (c.matches("input") && !c.checked) c.click();
+    }
+    return isOn(c) ? "on" : "miss";
   }
 
   async function mountDeposit() {
@@ -719,6 +779,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
         if (tries[k] >= 3 && lastMiss) send({ type: "lbc:fillDiag", info: `${k} · ${lastMiss.trig} · cherché ${words.slice(0, 3).join("/")} · vu ${lastMiss.opts.join(" | ")}` }).catch(() => {});
       };
       const cond = conditionOf(l);
+      let shipDone = false, shipTries = 0, shipPath = "";
       let ticking = false;
       const tick = async () => {
         if (!document.getElementById("aliedge-lbc-deposit")) return clearInterval(auto);
@@ -742,6 +803,14 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
             if (pnorm(el.value) !== pnorm(vals[k])) setValue(el, vals[k]);
             filled.add(k);
           } else if (!f.user && Date.now() < f.until && pnorm(el.value) !== pnorm(vals[k])) setValue(el, vals[k]);
+        }
+        // Livraison : TOUJOURS activée (dernière étape, demande d'Ivan du 19/12). Interrupteur ou case « Livraison »,
+        // « Envoi postal », « Proposer la livraison »… jamais décoché s'il l'est déjà.
+        if (shipPath !== location.pathname) { shipPath = location.pathname; shipTries = 0; }
+        if (!shipDone && shipTries < 4) {
+          const r = enableShipping();
+          if (r === "on") { shipDone = true; note("livraison activée"); }
+          else if (r === "miss") { shipTries++; if (shipTries >= 4) send({ type: "lbc:fillDiag", info: `livraison : interrupteur introuvable · vu ${shipSeen()}` }).catch(() => {}); }
         }
         if (!catDone && pickSuggestedCategory(l)) { catDone = true; mark("cat"); }
         if (!catDone && !catBusy) {
@@ -772,7 +841,13 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           if (!name || /^(titre|description|prix|adresse|categorie|etat|couleur|marque|matiere|vos photos|photos)/.test(name) || (reqTries[name] || 0) >= 2) continue;
           const re = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
           const trig = emptyChoice(re);
-          if (!trig || trig.tagName === "INPUT" && trig.type !== "text" || trig.tagName === "TEXTAREA") continue;
+          if (!trig || trig.tagName === "TEXTAREA") continue;
+          // Champ à taper (« Quantité * », « Poids »…) : ce n'est pas une liste. Quantité vide = 1 ; le reste au membre.
+          if (trig.tagName === "INPUT" && !trig.matches('[role="combobox"], [aria-haspopup], [aria-autocomplete]')) {
+            if (/^(quantite|nombre)/.test(name) && !trig.value) { setValue(trig, "1"); trig.dispatchEvent(new Event("change", { bubbles: true })); done.add(`req:${name}`); note(`${name} (1)`); }
+            reqTries[name] = 9;
+            continue;
+          }
           reqTries[name] = (reqTries[name] || 0) + 1;
           tries[`req:${name}`] = reqTries[name];
           const got = await pickByText(trig, pnorm(l.title || ""), pnorm(l.description || ""), pnorm(l.category || ""));
