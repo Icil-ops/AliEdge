@@ -1,6 +1,6 @@
 {
-  "version": "3.8.42",
-  "notes": "Leboncoin : livraison toujours activée à la dernière étape, « Type » et « Produit » pris dans la bonne liste (bout de canapé → Table), « Quantité » à 1, et les statues ne partent plus en Vêtements.",
+  "version": "3.8.43",
+  "notes": "Leboncoin : bouton « Relancer les offres » dans la messagerie (offres sans suite, 3 relances puis suppression proposée). Catalogue : Depop et Grailed en plus de Facebook, et un prix estimé pour les fiches sans prix.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
   "releaseDate": "2026-12-15",
   "minVersion": "3.0.0"

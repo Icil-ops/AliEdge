@@ -819,17 +819,26 @@ async function viewLeboncoin() {
     ${state.bp.next != null ? `<button class="btn ghost block" type="button" id="bpmore">Voir plus de fiches (${state.bp.list.length} / ${state.bp.total})</button>` : ""}
     <div class="card pad row between wrap" style="position:sticky;bottom:8px;gap:10px;z-index:2">
       <span class="small muted" id="bpcount">Aucun article choisi</span>
-      <span class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" type="button" id="bpfb" disabled title="AliEdge ouvre « Créer une annonce » sur Facebook Marketplace et remplit tout : tu vérifies et tu publies.">Facebook Marketplace</button><button class="btn primary" type="button" id="bpgo" disabled>Publier sur Leboncoin</button></span>
+      <span class="row" style="gap:8px;flex-wrap:wrap">${BP_CH.map(([ch, label, tip]) => `<button class="btn ghost" type="button" data-bpch="${ch}" disabled title="${esc(tip)}">${label}</button>`).join("")}<button class="btn primary" type="button" id="bpgo" disabled>Publier sur Leboncoin</button></span>
     </div>
   </div>`;
 }
+// Autres sites pour la même sélection : AliEdge ouvre le formulaire de vente et remplit tout, tu vérifies et tu publies.
+const BP_CH = [
+  ["facebook", "Facebook Marketplace", "AliEdge ouvre « Créer une annonce » sur Facebook Marketplace et remplit tout : tu vérifies et tu publies."],
+  ["depop", "Depop", "AliEdge ouvre le formulaire de vente Depop et remplit tout (description, prix, photos, catégorie, état) : tu vérifies et tu publies."],
+  ["grailed", "Grailed", "Grailed n'accepte que les vêtements, chaussures et accessoires de mode : les autres articles cochés sont ignorés."],
+];
+// Grailed = mode seulement (vêtements, chaussures, sacs, accessoires, bijoux).
+const FASHION_RE = /\b(robe|jupe|pull|sweat|hoodie|veste|manteau|doudoune|parka|blouson|trench|cardigan|gilet|chemise|chemisier|blouse|t.?shirt|tee.?shirt|top|debardeur|jean|pantalon|jogging|legging|short|combinaison|maillot|blazer|costume|polo|chaussures?|baskets?|sneakers?|bottes?|bottines?|sandales?|mocassins?|escarpins?|sacs?|sacoche|portefeuille|ceinture|echarpe|foulard|bonnet|casquette|chapeau|lunettes|gants|cravate|montre|bijou|bijoux|collier|bracelet|bague|boucles? d.oreilles?)\b/;
+const isFashion = (t) => FASHION_RE.test(String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
 function bpRows(list, from) {
   const prices = bpPrices();
   return list.map((a, k) => { const i = from + k; return `
     <label class="card bp-row${a.posted ? " posted" : ""}" data-row="${i}" data-q="${esc(bpNorm(a.title))}"${a.posted ? " hidden" : ""}>
       <input type="checkbox" data-bp="${i}" ${!a.posted && prices[a.key] ? "checked" : ""} aria-label="Choisir ${esc(a.title)}">
       <span class="bp-thumb">${a.thumbs[0] ? `<img src="${esc(a.thumbs[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}${a.count > 1 ? `<i>${a.count}</i>` : ""}</span>
-      <span class="bp-info"><b>${esc(a.title)}</b><span class="small muted">${a.supplierPrice ? `Acheté ${esc(a.supplierPrice)}` : `${a.count} photo${a.count > 1 ? "s" : ""}`}${a.posted ? " · déjà publié" : ""}</span></span>
+      <span class="bp-info"><b>${esc(a.title)}</b><span class="small muted">${a.supplierPrice ? `Acheté ${esc(a.supplierPrice)}` : a.estimated ? "prix estimé (articles proches)" : `${a.count} photo${a.count > 1 ? "s" : ""}`}${a.posted ? " · déjà publié" : ""}</span></span>
       <button type="button" class="bp-mark" data-mark="${i}" title="${a.posted ? "Remettre dans « À poster »" : "Classer dans « Postés » (déjà sur Leboncoin)"}">${a.posted ? "↩" : "✓ Posté"}</button>
       <span class="bp-price"><input class="input num" type="number" inputmode="decimal" min="1" max="99999" step="1" placeholder="${a.suggested ? esc(a.suggested) : "Prix"}" data-bpprice="${i}" value="${esc(prices[a.key] || (a.suggested ? String(a.suggested) : ""))}" aria-label="Prix en euros"><span class="muted">€</span></span>
     </label>`; }).join("");
@@ -845,10 +854,10 @@ function bindLeboncoin() {
     const go = document.getElementById("bpgo"), count = document.getElementById("bpcount");
     if (!go) return;
     go.disabled = !p.length || missing > 0;
-    const fb = document.getElementById("bpfb"); if (fb) fb.disabled = !all.length || missingAll > 0;
+    document.querySelectorAll("[data-bpch]").forEach((b) => { b.disabled = !all.length || missingAll > 0 || (b.dataset.bpch === "grailed" && !all.some((x) => isFashion(x.a?.title))); });
     go.textContent = p.length > 1 ? `Publier les ${p.length} sur Leboncoin` : "Publier sur Leboncoin";
     const onlyPosted = all.length && !p.length;
-    count.textContent = !all.length ? "Aucun article choisi" : missingAll ? `Indique le prix de ${missingAll > 1 ? `${missingAll} articles` : "l'article choisi"}` : onlyPosted ? `${all.length} article${all.length > 1 ? "s" : ""} déjà sur Leboncoin : publie-${all.length > 1 ? "les" : "le"} sur Facebook Marketplace` : `${all.length} article${all.length > 1 ? "s" : ""} prêt${all.length > 1 ? "s" : ""} : ils s'ouvrent l'un après l'autre`;
+    count.textContent = !all.length ? "Aucun article choisi" : missingAll ? `Indique le prix de ${missingAll > 1 ? `${missingAll} articles` : "l'article choisi"}` : onlyPosted ? `${all.length} article${all.length > 1 ? "s" : ""} déjà sur Leboncoin : publie-${all.length > 1 ? "les" : "le"} sur Facebook Marketplace, Depop ou Grailed` : `${all.length} article${all.length > 1 ? "s" : ""} prêt${all.length > 1 ? "s" : ""} : ils s'ouvrent l'un après l'autre`;
   };
   const rowsEl = document.getElementById("bprows");
   rowsEl?.addEventListener("input", (e) => {
@@ -951,19 +960,31 @@ function bindLeboncoin() {
     } catch (err) { toast(err?.message || "Impossible d'ouvrir Leboncoin."); }
     b.textContent = "Publier sur Leboncoin"; update();
   });
-  // Même sélection sur Facebook Marketplace (formulaire rempli par AliEdge, tu publies). Les prix restent pour Leboncoin.
-  document.getElementById("bpfb")?.addEventListener("click", async (e) => {
-    const b = e.currentTarget, items = picked(true).map((x) => ({ key: x.a.key, price: x.price }));
+  // Même sélection sur Facebook Marketplace, Depop ou Grailed (formulaire rempli par AliEdge, en série, tu publies).
+  document.querySelectorAll("[data-bpch]").forEach((btn) => btn.addEventListener("click", async (e) => {
+    const b = e.currentTarget, ch = b.dataset.bpch, label = BP_CH.find((x) => x[0] === ch)?.[1] || ch;
+    let sel = picked(true);
+    const skipped = ch === "grailed" ? sel.filter((x) => !isFashion(x.a?.title)).length : 0;
+    if (ch === "grailed") sel = sel.filter((x) => isFashion(x.a?.title));
+    const items = sel.map((x) => ({ key: x.a.key, price: x.price }));
+    if (!items.length) { toast("Grailed n'accepte que les vêtements, chaussures et accessoires de mode : aucun article coché ne convient."); return; }
+    // Accès au site demandé une fois (clic du membre) ; Facebook garde son activation habituelle.
+    if (ch !== "facebook" && !(state.chPerm || {})[ch]) {
+      let has = false;
+      try { has = await chrome.permissions.contains(CHANNELS[ch].perm); } catch { has = false; }
+      if (!has && !(await enableChannel(ch))) return;
+      state.chPerm = { ...(state.chPerm || {}), [ch]: true };
+    }
     b.disabled = true; b.textContent = "Rédaction de l'annonce…";
     try {
-      await saveSettings({ facebook: true });
-      await api("facebook:status").catch(() => {});
-      const r = await api("facebook:queueBarapics", { items });
-      if (r && r.enabled === false) toast("Autorise facebook.com dans AliEdge pour publier sur Marketplace.");
-      else toast(items.length > 1 ? `Facebook Marketplace : ${items.length} annonces l'une après l'autre` : "Facebook Marketplace ouvert : l'annonce se remplit");
-    } catch (err) { toast(err?.message || "Impossible d'ouvrir Facebook Marketplace."); }
-    b.textContent = "Facebook Marketplace"; update();
-  });
+      await saveSettings({ [ch]: true });
+      await api(`${ch}:status`).catch(() => {});
+      const r = await api(`${ch}:queueBarapics`, { items });
+      if (r && r.enabled === false) toast(`Autorise ${CHANNELS[ch]?.host || ch} dans AliEdge pour publier sur ${label}.`);
+      else toast(`${label} : ${items.length > 1 ? `${items.length} annonces l'une après l'autre` : "l'annonce se remplit"}${skipped ? ` · ${skipped} article${skipped > 1 ? "s" : ""} hors mode ignoré${skipped > 1 ? "s" : ""}` : ""}`);
+    } catch (err) { toast(err?.message || `Impossible d'ouvrir ${label}.`); }
+    b.textContent = label; update();
+  }));
   update();
 }
 
@@ -2247,6 +2268,7 @@ function viewCompte(params) {
       <label class="switch"><span><b>Ajouter les produits des recherches fournisseurs</b><br><span class="small muted">Les produits affichés par tes recherches AliExpress, Temu et Shein rejoignent le catalogue commun (aucune requête en plus vers ces sites).</span></span><input type="checkbox" data-set="autoSupplier" ${s.autoSupplier !== false ? "checked" : ""}></label>
       <label class="switch"><span><b>Liens partenaires AliExpress, Temu et Shein</b><br><span class="small muted">Quand tu cliques sur un lien fournisseur dans AliEdge, il passe par notre lien partenaire : ton prix ne change pas et ça aide à financer AliEdge. Ctrl + clic ouvre le lien tel quel. <a href="${PRIVACY_URL}" target="_blank" rel="noopener">En savoir plus</a></span></span><input type="checkbox" data-set="affiliateLinks" ${s.affiliateLinks !== false ? "checked" : ""}></label>
       <label class="switch"><span><b>Petit son avant de publier</b><br><span class="small muted">Une clochette très discrète quand ton annonce est remplie et qu'il ne reste qu'à cliquer sur « Publier » (Leboncoin, Beebs, Opla, Depop, Facebook…).</span></span><input type="checkbox" data-set="postSound" ${s.postSound !== false ? "checked" : ""}></label>
+      <label class="switch"><span><b>Relances des offres Leboncoin</b><br><span class="small muted">Sur ta messagerie Leboncoin, un bouton « Relancer les offres » en bas à gauche liste les conversations avec une offre (faite ou reçue) restées sans suite depuis 24 h, les ouvre l'une après l'autre et écrit « Toujours intéressé(e) ? ». Tu cliques toi-même sur Envoyer. Après 3 relances sans réponse, il propose de supprimer la conversation (tu confirmes). Rien n'est envoyé à AliEdge.</span></span><input type="checkbox" data-set="lbcRelance" ${s.lbcRelance !== false ? "checked" : ""}></label>
       <label class="switch"><span><b>Relances Facebook</b><br><span class="small muted">Sur tes messages Facebook (Marketplace, Messenger), un bouton « Relancer » en bas à droite liste les acheteurs qui ne t'ont pas répondu depuis 24 h et écrit la relance dans chaque conversation. Tu l'envoies toi-même avec Entrée. Rien n'est envoyé à AliEdge.</span></span><input type="checkbox" data-set="fbRelance" ${s.fbRelance !== false ? "checked" : ""}></label>
       ${Object.entries(CHANNELS).map(([ch, C]) => `<label class="switch"><span><b>${C.label}</b><br><span class="small muted">${C.desc || `Publier tes annonces Vinted sur ${C.label} en un clic, suivre tes concurrents ${C.label}, trouver le fournisseur d'un article. Aucune requête en plus vers ${C.label}.`}</span></span><input type="checkbox" data-set="${ch}" ${s[ch] !== false && state.chPerm?.[ch] ? "checked" : ""}></label>`).join("")}
       ${["beebs", "opla"].map((ch) => `<label class="switch"><span><b>Publier automatiquement sur ${CHANNELS[ch].label}</b><br><span class="small muted">Quand titre, prix, photos, catégorie et état sont remplis, AliEdge clique sur « Publier » après 5 secondes (annulable). Vérifie tes premières annonces : une erreur partirait en ligne.</span></span><input type="checkbox" data-set="autoPublish_${ch}" ${s[`autoPublish_${ch}`] === true ? "checked" : ""}></label>`).join("")}

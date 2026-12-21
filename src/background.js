@@ -1284,7 +1284,8 @@ async function bpArticles({ cursor = 0, source = "" } = {}) {
     const list = (vp.fiches || []).map((f) => ({ key: `vp:${f.id}`, vinpicId: f.id, title: String(f.title || "").slice(0, 200), url: f.url, supplierPrice: f.cost ? `${String(f.cost).replace(".", ",")} €` : null, suggested: f.price ? Math.round(f.price) : suggestFromCost(f.cost), at: f.createdAt ? new Date(f.createdAt * 1000).toISOString() : null, photos: f.photos || [], postedOn: f.postedOn || [] }));
     const prev = cursor > 0 && cache?.admin ? cache.list || [] : [];
     await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: true, list: [...prev, ...list] } });
-    return { source: "vinpic", next: vp.next ?? null, total: vp.total || list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Fiche sans titre", supplierPrice: a.supplierPrice, suggested: a.suggested, at: a.at, count: a.photos.length, thumbs: a.photos.slice(0, 3), posted: !!posted[`bp:${a.key}`], postedOn: a.postedOn })) };
+    await estimatePrices(list);
+    return { source: "vinpic", next: vp.next ?? null, total: vp.total || list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Fiche sans titre", supplierPrice: a.supplierPrice, suggested: a.suggested, estimated: !!a.estimated, at: a.at, count: a.photos.length, thumbs: a.photos.slice(0, 3), posted: !!posted[`bp:${a.key}`], postedOn: a.postedOn })) };
   }
   const [rows, saved] = await Promise.all([
     sb.select("generations", "select=id,product_url,product_title,product_price,image_path,favorite,created_at&order=created_at.desc&limit=1500"),
@@ -1310,9 +1311,45 @@ async function bpArticles({ cursor = 0, source = "" } = {}) {
   const list = [...map.values()].slice(0, 150).map((a) => ({ ...a, paths: a.paths.slice(0, 10) }));
   const signed = list.length ? await sb.signUrls("photos", list.flatMap((a) => a.paths.slice(0, 3)), 6 * 3600).catch(() => ({})) : {};
   // Liste demandée par la galerie Barapics (admin compris) : gardée à part, sans toucher à la liste Vinpic de l'administrateur.
+  for (const a of list) a.suggested = (a.listing?.price ? Math.round(a.listing.price) : null) || suggestFromCost(a.supplierPrice);
+  await estimatePrices(list);
   if (source === "barapics") await chrome.storage.local.set({ ae_bp_gen: { at: Date.now(), list } });
   else await chrome.storage.local.set({ ae_bp_articles: { at: Date.now(), admin: vp === "no" || cache?.admin === false ? false : null, list } });
-  return { source: "barapics", next: null, total: list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Article sans titre", supplierPrice: a.supplierPrice, suggested: (a.listing?.price ? Math.round(a.listing.price) : null) || suggestFromCost(a.supplierPrice), hasListing: !!a.listing, at: a.at, count: a.paths.length, thumbs: a.paths.slice(0, 3).map((p) => signed[p]).filter(Boolean), posted: !!posted[`bp:${a.key}`] })) };
+  return { source: "barapics", next: null, total: list.length, items: list.map((a) => ({ key: a.key, title: a.title || "Article sans titre", supplierPrice: a.supplierPrice, suggested: a.suggested, estimated: !!a.estimated, hasListing: !!a.listing, at: a.at, count: a.paths.length, thumbs: a.paths.slice(0, 3).map((p) => signed[p]).filter(Boolean), posted: !!posted[`bp:${a.key}`] })) };
+}
+/**
+ * Fiche sans prix ni prix d'achat (photos générées sans lien fournisseur) : prix estimé d'après les fiches au titre
+ * proche dont le prix est connu (médiane des plus proches, mémoire gardée dans ce navigateur), sinon d'après le type
+ * d'article (prix de revente habituels). Marqué « estimé » : toujours modifiable avant de publier.
+ */
+const PRICE_STOP = new Set(["avec", "pour", "sans", "dans", "taille", "style", "effet", "grand", "grande", "petit", "petite", "lot", "fonce", "clair", "noir", "noire", "blanc", "blanche", "beige", "marron", "rose", "bleu", "vert", "rouge", "gris", "dore", "doree", "multicolore", "casse"]);
+const priceWords = (t) => [...new Set(String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !PRICE_STOP.has(w)).map((w) => w.replace(/(?<=...)[sx]$/, "")))];
+const PRICE_BY_TYPE = [
+  [/\b(manteau|doudoune|parka|trench|caban)/, 38], [/\b(veste|blouson|blazer)/, 32], [/\b(robe|combinaison)/, 24], [/\b(pull|sweat|hoodie|cardigan)/, 22],
+  [/\b(gilet)/, 20], [/\b(jean|pantalon|jupe)/, 22], [/\b(chemise|chemisier|blouse|top|t.?shirt)/, 15],
+  [/\b(bottes?|bottines?|baskets?|sneakers?|mules?|chaussures?|sandales?|escarpins?|mocassins?)/, 32],
+  [/\b(sac de voyage|valise|polochon)/, 35], [/\b(cabas|sac a main|tote)/, 28], [/\b(sacs?|besace|bandouliere|pochette)/, 25],
+  [/\b(bijou|collier|bracelet|bague|boucles?)/, 12], [/\b(montre)/, 25], [/\b(ceinture|echarpe|foulard|bonnet|casquette|chapeau)/, 15],
+  [/\b(meuble|table|commode|etagere|chaise)/, 45], [/\b(lampe|luminaire|suspension|lampadaire)/, 35], [/\b(tapis|tapisserie|tenture|miroir|tableau)/, 35],
+  [/\b(statue|figurine|vase|bougie|deco|decoration|coussin|plaid)/, 25],
+];
+async function estimatePrices(list) {
+  const KEY = "ae_bp_known_prices";
+  const known = (await chrome.storage.local.get(KEY))[KEY] || {};
+  for (const a of list) if (a.suggested && !a.estimated && a.title) known[a.title.slice(0, 120)] = a.suggested;
+  const keys = Object.keys(known).slice(-1500);
+  await chrome.storage.local.set({ [KEY]: Object.fromEntries(keys.map((k) => [k, known[k]])) });
+  const ref = keys.map((k) => ({ w: priceWords(k), p: known[k] }));
+  for (const a of list) {
+    if (a.suggested || !a.title) continue;
+    const w = priceWords(a.title);
+    const near = ref.map((r) => ({ p: r.p, s: w.filter((x) => r.w.includes(x)).length / Math.max(1, Math.min(w.length, r.w.length)) }))
+      .filter((r) => r.s >= 0.34).sort((x, y) => y.s - x.s).slice(0, 7).map((r) => r.p).sort((x, y) => x - y);
+    const t = a.title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const est = near.length >= 2 ? near[Math.floor(near.length / 2)] : near.length === 1 ? near[0] : PRICE_BY_TYPE.find(([re]) => re.test(t))?.[1] || 25;
+    a.suggested = Math.max(5, Math.round(est));
+    a.estimated = true;
+  }
 }
 /** Prix conseillé quand la fiche n'en donne pas : environ 4,5 fois le prix d'achat (« 7,90 € »), comme le moteur photo
  *  le conseille (demande d'Ivan du 15/12), arrondi à l'euro, 5 € minimum. Toujours modifiable avant de publier. */
@@ -1401,7 +1438,7 @@ async function lbcOpen(listing) {
   chrome.tabs.create({ url: on ? LBC_DEPOSIT : chrome.runtime.getURL("app/app.html?mode=tab#/analyse") });
   return { enabled: on };
 }
-const LBC_JS = ["src/i18n/en.js", "src/content/i18n-start.js", "src/content/harvest-lbc.js", "src/content/lbc-tools.js"];
+const LBC_JS = ["src/i18n/en.js", "src/content/i18n-start.js", "src/content/harvest-lbc.js", "src/content/lbc-tools.js", "src/content/lbc-relance.js"];
 async function lbcEnabled() {
   try { if (!(await chrome.permissions.contains({ origins: LBC_ORIGINS }))) return false; } catch { return false; }
   return (await getSettings()).lbc !== false;
@@ -2481,7 +2518,7 @@ async function pendingSalesWithSupplier(market) {
 const WH_ORIGINS = ["https://ivanbara.com", "https://www.ivanbara.com"];
 // Page web AliEdge (ivanbara.com/aliedge/app) : publier sur Leboncoin depuis le site. La page affiche la liste et le prix ;
 // l'extension garde la session, rédige l'annonce et remplit Leboncoin (la page n'obtient que la liste des articles).
-const LBCWEB_TYPES = { "lbcweb:ping": 1, "lbcweb:articles": 1, "lbcweb:queue": 1, "lbcweb:openApp": 1, "lbcweb:city": 1, "lbcweb:fbQueue": 1, "lbcweb:fbPosted": 1 };
+const LBCWEB_TYPES = { "lbcweb:ping": 1, "lbcweb:articles": 1, "lbcweb:queue": 1, "lbcweb:openApp": 1, "lbcweb:city": 1, "lbcweb:fbQueue": 1, "lbcweb:chQueue": 1, "lbcweb:fbPosted": 1 };
 chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   let u = null;
   try { u = new URL(sender.url || ""); } catch { return false; }
@@ -2490,7 +2527,7 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     if (aeDisabled) throw Object.assign(new Error("AliEdge est désactivé dans l'extension (Réglages)."), { code: "disabled" });
     if (msg.type === "lbcweb:ping") {
       const m = await me().catch(() => null);
-      return { fb: true, city: String((await getSettings()).lbcCity || ""), version: chrome.runtime.getManifest().version, email: m && !m.anonymous ? m.email || null : null, signedIn: !!(m && !m.anonymous), lbc: await syncLbcScript().catch(() => false) };
+      return { fb: true, chq: ["facebook", "depop", "grailed"], city: String((await getSettings()).lbcCity || ""), version: chrome.runtime.getManifest().version, email: m && !m.anonymous ? m.email || null : null, signedIn: !!(m && !m.anonymous), lbc: await syncLbcScript().catch(() => false) };
     }
     // Ville des annonces Leboncoin : lue (city absent) ou enregistrée depuis la page web, la même que dans Réglages.
     if (msg.type === "lbcweb:city") {
@@ -2506,6 +2543,17 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
       await setSettings({ facebook: true }).catch(() => {});
       await syncChannelScript("facebook").catch(() => {});
       return channelHandlerMap["facebook:queueBarapics"]({ items: msg.items });
+    }
+    // Même liste sur Depop ou Grailed (page ivanbara.com) : formulaire de vente rempli en série, le membre publie.
+    if (msg.type === "lbcweb:chQueue" && ["facebook", "depop", "grailed"].includes(msg.ch)) {
+      const ch = msg.ch;
+      if (!(await chrome.permissions.contains({ origins: CHANNELS[ch].origins }).catch(() => false))) {
+        await chrome.tabs.create({ url: chrome.runtime.getURL(`app/app.html?mode=tab#/compte?${ch}=1`) });
+        return { enabled: false };
+      }
+      await setSettings({ [ch]: true }).catch(() => {});
+      await syncChannelScript(ch).catch(() => {});
+      return channelHandlerMap[`${ch}:queueBarapics`]({ items: msg.items });
     }
     if (msg.type === "lbcweb:fbPosted") return { keys: await channelHandlerMap["facebook:postedKeys"]() };
     if (msg.type === "lbcweb:openApp") { await chrome.tabs.create({ url: chrome.runtime.getURL("app/app.html#/leboncoin") }); return {}; }

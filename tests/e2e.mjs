@@ -240,6 +240,20 @@ await ctx.route("**/*", async (route) => {
       <h1>Mettre en vente</h1><label for="ph">Photos</label><input type="file" id="ph" accept="image/*" multiple>
       <label for="ti">Titre</label><input id="ti" name="title"><label for="de">Description</label><textarea id="de"></textarea>
       <label for="pr">Prix</label><input id="pr" name="price" inputmode="decimal"><button type="button">Mettre en vente</button></main></body></html>` });
+  // Grailed (21/12) : formulaire de vente en anglais, listes (rayon, catégorie, sous-catégorie, état, couleur, taille), créateur à chercher.
+  if (h === "www.grailed.com" && url.pathname.startsWith("/sell")) return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Grailed</title></head><body><main>
+      <h1>Sell an item</h1><label for="gph">Photos</label><input type="file" id="gph" accept="image/*" multiple>
+      <div><label for="gdep">Department</label><select id="gdep"><option value="">Select</option><option>Menswear</option><option>Womenswear</option></select></div>
+      <div><label for="gcat">Category</label><select id="gcat"><option value="">Select</option><option>Tops</option><option>Bottoms</option><option>Outerwear</option><option>Footwear</option><option>Bags &amp; Luggage</option><option>Accessories</option></select></div>
+      <div><label for="gsub">Sub-category</label><select id="gsub"><option value="">Select</option><option>Shoulder Bags</option><option>Tote Bags</option><option>Crossbody Bags</option><option>Sweaters</option></select></div>
+      <div><p>Designer</p><button type="button" id="gdes" onclick="document.getElementById('gdl').hidden=false">Search designers</button><div id="gdl" hidden><input id="gdq" placeholder="Search"><ul><li role="option" onclick="document.getElementById('gdes').textContent=this.textContent;document.getElementById('gdl').hidden=true">Unbranded</li><li role="option">Unknown Brand</li></ul></div></div>
+      <div><label for="gsize">Size</label><select id="gsize"><option value="">Select</option><option>One Size</option><option>S</option><option>M</option></select></div>
+      <div><label for="gname">Item Name</label><input id="gname"></div>
+      <div><label for="gcol">Color</label><input id="gcol"></div>
+      <div><label for="gcond">Condition</label><select id="gcond"><option value="">Select</option><option>New/Never Worn</option><option>Gently Used</option><option>Used</option><option>Very Worn</option></select></div>
+      <div><label for="gdesc">Description</label><textarea id="gdesc"></textarea></div>
+      <div><label for="gprice">Price</label><input id="gprice" name="price"></div>
+      <button type="button">Publish</button></main></body></html>` });
   if (h === "www.depop.com") {
     if (url.pathname.startsWith("/products/create")) return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Depop</title></head><body><main>
       <h1>List an item</h1><label for="upload-input__input">Add a photo</label><input type="file" id="upload-input__input" accept="image/jpeg, image/png" multiple>
@@ -286,6 +300,24 @@ await ctx.route("**/*", async (route) => {
     const html = (body) => route.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><title>Leboncoin</title><body>${body}</body>` });
     // Accueil : carrousels d'annonces recommandées (pas de conteneur de résultats de recherche).
     if (url.pathname === "/") return html(`<main><h2>Annonces récentes</h2><ul>${Array.from({ length: 110 }, (_, i) => `<li><a aria-label="Voir l’annonce" href="https://www.leboncoin.fr/ad/vetements/${3100000000 + i}"><img alt="" src="https://img.leboncoin.fr/api/v1/lbcpb1/images/h${i}.jpg"><span title="Voir l’annonce: Veste accueil ${i}"></span><p>Veste accueil ${i}</p><span>${20 + i} €</span><p>Lyon 69003</p></a></li>`).join("")}</ul></main>`);
+    // Messagerie Leboncoin (21/12) : conversations avec offre à relancer, page à une seule adresse (navigation sans rechargement).
+    if (/^\/messages(\/id\/[^/]+)?\/?$/.test(url.pathname)) return html(`<main style="display:flex"><nav id="convs" style="width:300px"></nav><section id="conv" style="flex:1"></section></main><script>
+      const T = JSON.parse(localStorage.getItem("mockConvs") || "null") || [
+        { id: "aaaaaaaa-0001", name: "Julie", last: "Vous avez fait une offre de 25 €", when: "12 déc." },
+        { id: "aaaaaaaa-0002", name: "Marc", last: "Offre acceptée", when: "10 déc." },
+        { id: "aaaaaaaa-0003", name: "Paul", last: "Bonjour, il est dispo ?", when: "11 déc." },
+        { id: "aaaaaaaa-0004", name: "Léa", last: "Léa vous a fait une offre de 18 €", when: "14:02" } ];
+      const save = () => localStorage.setItem("mockConvs", JSON.stringify(T));
+      const draw = () => { document.getElementById("convs").innerHTML = T.map((t) => '<a href="/messages/id/' + t.id + '" data-id="' + t.id + '"><div><b>' + t.name + '</b><p>' + t.last + '</p><span>' + t.when + '</span></div></a>').join(""); };
+      const open = (id) => { const t = T.find((x) => x.id === id); history.pushState({}, "", "/messages/id/" + id);
+        document.getElementById("conv").innerHTML = '<h3>' + t.name + '</h3><button type="button" aria-label="Plus d’options" id="more">⋮</button><ul id="menu" hidden><li role="menuitem" id="del">Supprimer</li></ul><div id="dlg" hidden role="dialog"><p>Supprimer cette conversation ?</p><button type="button" id="ok">Confirmer</button></div><textarea placeholder="Écrivez votre message" id="msg"></textarea><button type="button" id="send">Envoyer</button>';
+        document.getElementById("more").onclick = () => { document.getElementById("menu").hidden = false; };
+        document.getElementById("del").onclick = () => { document.getElementById("dlg").hidden = false; document.body.dataset.delAsk = id; };
+        document.getElementById("ok").onclick = () => { T.splice(T.findIndex((x) => x.id === id), 1); save(); draw(); document.getElementById("conv").innerHTML = ""; };
+        document.getElementById("send").onclick = () => { const m = document.getElementById("msg"); t.last = "Vous : " + m.value; t.when = "12 déc."; document.body.dataset.sent = m.value; m.value = ""; save(); draw(); }; };
+      draw();
+      document.getElementById("convs").addEventListener("click", (e) => { const a = e.target.closest("a"); if (!a) return; e.preventDefault(); open(a.dataset.id); });
+    </script>`);
     if (url.pathname.startsWith("/messages")) return html(`<main><a href="https://www.leboncoin.fr/ad/accessoires_bagagerie/2900000005">Sac à bandoulière noir vintage y2k</a><div class="thread"><p>Bonjour, vous feriez 20 € ?</p></div><form><textarea name="message" placeholder="Écrire un message"></textarea><button type="button">Envoyer</button></form></main>`);
     // Étape « Dites-nous en plus » façon Leboncoin : listes déroulantes rendues d'avance (choix avec explication), champ
     // obligatoire déjà rempli, bouton « Continuer » vers l'étape suivante.
@@ -1167,6 +1199,32 @@ async function extTab(before, flowUrl, finalRe) {
   await dp?.close();
 }
 
+// Depop, articles maison (fiches Barapics, 21/12) : statue → Home accessories ; lampe (« Lighting » absent) → repli Home accessories.
+{
+  for (const [title, want] of [["Lot 3 statues visages abstraits resine effet pierre beige", "Everything else > Home :: Home accessories"], ["Lampe de chevet champignon verre ambre", "Everything else > Home :: Home accessories"]]) {
+    const before = new Set(ctx.pages());
+    await page.evaluate((t) => chrome.runtime.sendMessage({ type: "depop:open", listing: { title: t, description: "Décoration.", price: 30, condition: "Très bon état", photos: ["https://images1.vinted.net/t/0.jpeg"] } }), title);
+    const dp = await extTab(before, "https://www.depop.com/products/create/?ae=sell", /depop\.com\/products\/create/);
+    await dp?.waitForFunction(() => document.getElementById("group-input")?.dataset.v, null, { timeout: 20000 }).catch(() => {});
+    const cat = dp ? await dp.evaluate(() => document.getElementById("group-input").dataset.v || "") : "";
+    check(`Depop, article maison : « ${title.slice(0, 30)}… » → ${want}`, cat === want, cat);
+    await page.evaluate(() => chrome.runtime.sendMessage({ type: "depop:clearListing", posted: false }));
+    await dp?.close();
+  }
+}
+
+// Grailed (21/12) : rayon Womenswear, catégorie et sous-catégorie, créateur « Unbranded », état Gently Used (jamais New), taille unique.
+{
+  const before = new Set(ctx.pages());
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: "grailed:open", listing: { title: "Grand sac cabas suedine marron fonce boucle doree", description: "Grand sac cabas en suédine.", price: 32, condition: "Très bon état", photos: ["https://images1.vinted.net/t/0.jpeg"], from: "barapics" } }));
+  const gr = await extTab(before, "https://www.grailed.com/sell/new?ae=sell", /grailed\.com\/sell/);
+  await gr?.waitForFunction(() => document.getElementById("gcond")?.value && document.getElementById("gph")?.files.length, null, { timeout: 25000 }).catch(() => {});
+  const g = gr ? await gr.evaluate(() => ({ dep: document.getElementById("gdep").value, cat: document.getElementById("gcat").value, sub: document.getElementById("gsub").value, des: document.getElementById("gdes").textContent, cond: document.getElementById("gcond").value, size: document.getElementById("gsize").value, name: document.getElementById("gname").value, col: document.getElementById("gcol").value, p: document.getElementById("gprice").value, d: document.getElementById("gdesc").value, ph: document.getElementById("gph").files.length })) : {};
+  check("Grailed : formulaire rempli (Womenswear › Bags & Luggage › Tote Bags, Unbranded, Gently Used, One Size, nom, prix, photos)", g.dep === "Womenswear" && g.cat === "Bags & Luggage" && g.sub === "Tote Bags" && g.des === "Unbranded" && g.cond === "Gently Used" && g.size === "One Size" && /Grand sac cabas/.test(g.name || "") && g.p === "32" && g.ph >= 1 && g.col === "Brown", JSON.stringify(g));
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: "grailed:clearListing", posted: false }));
+  await gr?.close();
+}
+
 // eBay (3.8.34) : nouveau site, formulaire rempli ; le prix suit la règle « Prix par site » (+10 % et +2 €).
 {
   await page.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...(r.ae_settings || {}), priceRules: { ebay: { pct: 10, add: 2 } } } }); });
@@ -1249,7 +1307,7 @@ async function extTab(before, flowUrl, finalRe) {
   // « Postés » = déjà sur Leboncoin seulement : coché là, l'article part sur Facebook Marketplace (capture du 15/12).
   await bp.evaluate(() => { const c = document.querySelector('[data-bp="0"]'); c.checked = false; c.dispatchEvent(new Event("change", { bubbles: true })); });
   await bp.fill('[data-bpprice="1"]', "30");
-  markState.fbPosted = await bp.evaluate(() => ({ fb: !document.getElementById("bpfb").disabled, lbc: document.getElementById("bpgo").disabled, txt: document.getElementById("bpcount").textContent }));
+  markState.fbPosted = await bp.evaluate(() => ({ fb: !document.querySelector("[data-bpch=facebook]").disabled, lbc: document.getElementById("bpgo").disabled, txt: document.getElementById("bpcount").textContent }));
   await bp.evaluate(() => { const c = document.querySelector('[data-bp="1"]'); c.checked = false; c.dispatchEvent(new Event("change", { bubbles: true })); const z = document.querySelector('[data-bp="0"]'); z.checked = true; z.dispatchEvent(new Event("change", { bubbles: true })); });
   check("Leboncoin, onglet « Postés » : un article déjà sur Leboncoin coché → Facebook Marketplace actif, Leboncoin non (capture du 15/12)", markState.fbPosted.fb && markState.fbPosted.lbc && /Facebook/.test(markState.fbPosted.txt), JSON.stringify(markState.fbPosted));
   await bp.click('[data-mark="1"]');
@@ -1391,6 +1449,44 @@ async function extTab(before, flowUrl, finalRe) {
   const warn = await sw.evaluate(async () => (await chrome.storage.local.get("ae_lbc_listing")).ae_lbc_listing?.notFrench);
   check("Leboncoin : annonce en portugais repérée (avertissement « pas écrite en français » dans le panneau)", warn === true, String(warn));
   await pg.close(); await sw.close();
+}
+
+// Relances des offres Leboncoin (21/12) : offre sans suite depuis 24 h → relance écrite (le membre envoie) ;
+// 3 relances sans réponse → conversation proposée à la suppression (le membre confirme).
+{
+  const pg = await ctx.newPage();
+  await pg.goto("https://www.leboncoin.fr/messages");
+  await pg.evaluate(() => localStorage.removeItem("mockConvs"));
+  await pg.reload();
+  const fab = pg.locator("#aliedge-lbc-relance >> .fab");
+  await pg.waitForFunction(() => document.querySelector("#aliedge-lbc-relance")?.shadowRoot?.querySelector(".mark")?.textContent === "1", null, { timeout: 15000 }).catch(() => {});
+  const count = await pg.evaluate(() => document.querySelector("#aliedge-lbc-relance")?.shadowRoot?.querySelector(".mark")?.textContent || "");
+  await fab.click().catch(() => {});
+  await pg.locator('#aliedge-lbc-relance >> [data-a="start"]').click().catch(() => {});
+  await pg.waitForFunction(() => /intéress/.test(document.getElementById("msg")?.value || ""), null, { timeout: 15000 }).catch(() => {});
+  const written = await pg.evaluate(() => ({ url: location.pathname, msg: document.getElementById("msg")?.value || "" }));
+  await pg.click("#send").catch(() => {});
+  await pg.waitForTimeout(2500);
+  check("Leboncoin, relance des offres : seule l'offre sans suite depuis 24 h (Julie) est proposée, « Toujours intéressé(e) ? » écrit, envoi par le membre", count === "1" && written.url.includes("aaaaaaaa-0001") && /^Bonjour Julie, toujours intéressé/.test(written.msg), JSON.stringify({ count, written }));
+  // 3 relances déjà faites, il y a 4 jours, toujours sans réponse → à supprimer.
+  const sw = await ctx.newPage();
+  await sw.goto(app("/leboncoin"));
+  const old = Date.now() - 4 * 86400e3;
+  await sw.evaluate((t) => chrome.storage.local.set({ ae_lbc_relances: { "aaaaaaaa-0001": [t - 7 * 86400e3, t - 4 * 86400e3, t] } }), old);
+  const stored = await sw.evaluate(async () => (await chrome.storage.local.get("ae_lbc_relance_snip")).ae_lbc_relance_snip || {});
+  await sw.close();
+  await pg.reload();
+  await pg.waitForFunction(() => !!document.querySelector("#aliedge-lbc-relance")?.shadowRoot?.querySelector(".mark") && document.querySelector("#aliedge-lbc-relance").shadowRoot.querySelector(".mark").textContent !== "0", null, { timeout: 15000 }).catch(() => {});
+  await fab.click().catch(() => {});
+  await pg.locator('#aliedge-lbc-relance >> [data-a="startdel"]').click({ timeout: 5000 }).catch(() => {});
+  await pg.waitForFunction(() => !document.getElementById("dlg")?.hidden && document.body.dataset.delAsk, null, { timeout: 15000 }).catch(() => {});
+  const asked = await pg.evaluate(() => document.body.dataset.delAsk || "");
+  await pg.click("#ok").catch(() => {});
+  await pg.waitForTimeout(2000);
+  const gone = await pg.evaluate(() => !document.querySelector('a[data-id="aaaaaaaa-0001"]'));
+  check("Leboncoin, 3 relances sans réponse : conversation ouverte, « Supprimer » demandé, le membre confirme", !!stored["aaaaaaaa-0001"] && asked === "aaaaaaaa-0001" && gone, JSON.stringify({ snip: stored, asked, gone }));
+  await pg.evaluate(() => localStorage.removeItem("mockConvs"));
+  await pg.close();
 }
 
 // Clochette avant de publier (14/12) : jouée quand le réglage est actif, silencieuse quand il est coupé.

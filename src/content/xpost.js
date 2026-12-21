@@ -231,14 +231,14 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   function field(kind) {
     const all = [...document.querySelectorAll("input, textarea")].filter(visibleField);
     const label = (el) => `${el.name} ${el.id} ${el.placeholder} ${el.getAttribute("aria-label") || ""} ${el.closest("label")?.textContent || ""} ${document.querySelector(`label[for="${el.id}"]`)?.textContent || ""}`.toLowerCase();
-    if (kind === "title") return all.find((el) => el.tagName === "INPUT" && /titre|title|titel|nom de l.article/.test(label(el)));
+    if (kind === "title") return all.find((el) => el.tagName === "INPUT" && /titre|title|titel|nom de l.article|item.?name|listing.?name/.test(label(el)));
     if (kind === "body") return all.find((el) => el.tagName === "TEXTAREA") || all.find((el) => /description|omschrijving|beschrijving/.test(label(el)));
     if (kind === "price") return all.find((el) => el.tagName === "INPUT" && /prix|price|prijs/.test(label(el)));
     if (kind === "brand") return all.find((el) => el.tagName === "INPUT" && /marque|brand/.test(label(el)));
     return null;
   }
   // Champ repéré par le titre affiché au-dessus ou à côté (« Titre », « Prix (€) »…) quand il n'a pas de vrai <label>.
-  const FIELD_HEAD = { title: /^(titre|title|titel)\b/, body: /^(description|omschrijving|beschrijving)\b/, price: /^(prix|price|prijs)\b/, brand: /^(marque|brand|merk)\b/ };
+  const FIELD_HEAD = { title: /^(titre|title|titel|item name)\b/, body: /^(description|omschrijving|beschrijving)\b/, price: /^(prix|price|prijs)\b/, brand: /^(marque|brand|merk)\b/ };
   function fieldNear(kind) {
     const re = FIELD_HEAD[kind];
     if (!re) return null;
@@ -269,7 +269,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
     el.click();
   }
-  const HEADS = /^(titre|description|prix|marque|adresse|taille|etat|categorie|couleur|matiere|type de vetement|format du colis)\b/;
+  const HEADS = /^(titre|description|prix|marque|adresse|taille|etat|categorie|couleur|matiere|type de vetement|format du colis|department|category|sub.?category|designer|size|condition|color|colou?r|item name|price)\b/;
   function rowTrigger(re) {
     for (const h of document.querySelectorAll("label, p, span, div, h2, h3, h4, legend, dt")) {
       if (h.children.length > 2 || !isVis(h)) continue;
@@ -494,12 +494,17 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     if (h) press(h.closest('[role="button"]') || h);
   }
   function textFieldByLabel(re) {
-    return [...document.querySelectorAll("label input[type=text], label textarea")].find((el) => visibleField(el) && re.test(pnorm(el.closest("label")?.textContent || "")));
+    return [...document.querySelectorAll("label input[type=text], label textarea")].find((el) => visibleField(el) && re.test(pnorm(el.closest("label")?.textContent || "")))
+      || [...document.querySelectorAll("input[id]:not([type]), input[id][type=text]")].find((el) => visibleField(el) && re.test(pnorm(document.querySelector(`label[for="${el.id.replace(/["\\]/g, "")}"]`)?.textContent || "")));
   }
 
   // ───────── Depop : listes à saisie (combobox) — on tape, puis on clique l'option (catégorie selon la section
   // Men / Women / Kids / Everything else). Le site est en anglais : catégories, états et couleurs traduits.
   const DEPOP_CAT = [
+    [/bout de canape|table d.appoint|table basse|commode|etagere|chaise|tabouret|meuble|console|bureau/, "Furniture"],
+    [/lampe|luminaire|suspension (lumineuse|luminaire)|lampadaire|applique|veilleuse|guirlande lumineuse/, "Lighting"],
+    [/statue|sculpture|figurine|tapisserie|tenture|macrame|suspension murale|miroir|horloge|attrape.?reve|vide.?poche|plateau|boite a mouchoir|cadre|tableau|poster|affiche|vase|bougie|bougeoir|photophore|couronne|guirlande|plante artificielle|fleurs? artificielles?/, "Home accessories"],
+    [/sac de voyage|valise|polochon/, "Bags"], [/mule|sabot/, "Mules and clogs"], [/gilet sans manche/, "Vests"],
     [/sweat.{0,12}capuche|hoodie/, "Hoodies"], [/sweat/, "Sweatshirts"], [/cardigan|gilet(?!.{0,4}sans)/, "Cardigans"], [/pull|tricot/, "Sweaters"],
     [/t-?shirt|tee/, "T-shirts"], [/polo/, "Polo shirts"], [/chemis|blouse/, "Shirts"], [/debardeur|caraco|crop|top/, "Tank tops and camis"],
     [/jean/, "Jeans"], [/jogging|survetement/, "Sweatpants"], [/legging/, "Leggings"], [/short/, "Shorts"], [/jupe/, "Skirts"], [/pantalon|chino|cargo/, "Pants"],
@@ -541,11 +546,15 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     const text = pnorm([...(l.categoryPath || []), l.category || "", l.title || ""].join(" "));
     const leaf = DEPOP_CAT.find(([re]) => re.test(text))?.[1];
     if (leaf) {
-      const home = ["Soft furnishings and textiles", "Dinnerware", "Furniture", "Storage and organisation", "Home accessories", "Books", "Magazines", "CDs and vinyl", "Fragrance", "Makeup", "Phone cases"].includes(leaf);
+      const home = ["Lighting", "Soft furnishings and textiles", "Dinnerware", "Furniture", "Storage and organisation", "Home accessories", "Books", "Magazines", "CDs and vinyl", "Fragrance", "Makeup", "Phone cases"].includes(leaf);
       const sec = home ? "Everything else" : depopSection(pnorm([...(l.categoryPath || []), l.title || "", l.description || ""].join(" "))) || "Women";
       const ok = await depopCombo("group-input", leaf === "Dresses" ? "dress" : leaf, (t, h) => h.startsWith(sec) && t.toLowerCase() === leaf.toLowerCase())
         || await depopCombo("group-input", leaf, (t, h) => h.startsWith(sec));
-      if (ok) { rows.push("catégorie"); await psleep(900); }
+      // Sous-catégorie absente de la liste Depop (Lighting, Mules…) : repli sur la plus proche, jamais de catégorie vide.
+      const back = !ok && (home ? "Home accessories" : /Mules|Loafers|Pumps/.test(leaf) ? "Other" : null);
+      const ok2 = ok || (back && await depopCombo("group-input", back, (t, h) => h.startsWith(home ? "Everything else" : sec) && t.toLowerCase() === back.toLowerCase()));
+      if (ok2) { rows.push("catégorie"); await psleep(900); }
+      else send({ type: "lbc:fillDiag", info: `depop : catégorie ${leaf} introuvable pour « ${String(l.title || "").slice(0, 60)} »` }).catch(() => {});
     }
     if (l.brand && await depopCombo("brand-input", String(l.brand).slice(0, 40), (t) => t.toLowerCase() === String(l.brand).trim().toLowerCase())) rows.push("marque");
     const cond = DEPOP_COND.find(([re]) => re.test(pnorm(l.condition || "")))?.[1];
@@ -556,6 +565,40 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       const sizes = /unique/i.test(l.size) ? ["ONE SIZE"] : String(l.size).toUpperCase().split(/[\/,|]|\s+/).map((x) => x.trim()).filter(Boolean);
       if (await depopCombo("variants-input", "", (t) => sizes.includes(t.toUpperCase()))) rows.push("taille");
     }
+    return rows;
+  }
+
+  // ───────── Grailed (site en anglais, mode seulement) : rayon, catégorie, sous-catégorie, créateur, état, couleur.
+  const GR_CAT = [
+    [/robe/, "Dresses", null], [/jupe/, "Bottoms", "Skirts"], [/jean/, "Bottoms", "Jeans"], [/pantalon|chino|cargo|jogging/, "Bottoms", "Pants"], [/short/, "Bottoms", "Shorts"], [/legging/, "Bottoms", "Leggings"],
+    [/manteau|trench|caban/, "Outerwear", "Coats"], [/doudoune/, "Outerwear", "Down Jackets"], [/blazer/, "Outerwear", "Blazers"], [/gilet sans manche/, "Outerwear", "Vests"], [/veste|blouson|bomber/, "Outerwear", "Jackets"],
+    [/sweat.{0,12}capuche|hoodie/, "Tops", "Hoodies"], [/sweat/, "Tops", "Sweatshirts"], [/pull|cardigan|gilet|maille|tricot/, "Tops", "Sweaters"], [/chemise|blouse/, "Tops", "Button Ups"],
+    [/polo/, "Tops", "Polos"], [/debardeur|caraco/, "Tops", "Tank Tops"], [/t-?shirt|tee|top/, "Tops", "Short Sleeve T-Shirts"],
+    [/mule|sabot/, "Footwear", "Mules"], [/basket|sneaker/, "Footwear", "Sneakers"], [/botte|bottine/, "Footwear", "Boots"], [/sandale/, "Footwear", "Sandals"], [/escarpin|talon/, "Footwear", "Heels"], [/mocassin|ballerine|chaussure/, "Footwear", "Flats"],
+    [/sac de voyage|valise|polochon/, "Bags & Luggage", "Luggage & Travel"], [/cabas|tote/, "Bags & Luggage", "Tote Bags"], [/bandouliere|besace|croissant/, "Bags & Luggage", "Crossbody Bags"], [/pochette/, "Bags & Luggage", "Clutches"], [/portefeuille|porte.?carte/, "Bags & Luggage", "Wallets"], [/sac/, "Bags & Luggage", "Shoulder Bags"],
+    [/collier|bracelet|bague|boucle|bijou/, "Jewelry", null], [/ceinture/, "Accessories", "Belts"], [/casquette|chapeau|bonnet|bob/, "Accessories", "Hats"], [/echarpe|foulard/, "Accessories", "Scarves"], [/lunette/, "Accessories", "Sunglasses"], [/montre/, "Accessories", "Watches"],
+  ];
+  const GR_COLOR = [[/noir/, "Black"], [/gris/, "Gray"], [/blanc|ecru|creme/, "White"], [/marron|chocolat|camel/, "Brown"], [/beige/, "Beige"], [/jaune/, "Yellow"], [/bordeaux|rouge/, "Red"], [/orange/, "Orange"], [/rose/, "Pink"], [/violet|mauve/, "Purple"], [/bleu|marine/, "Blue"], [/vert|kaki/, "Green"], [/multi|carreaux|leopard/, "Multi"], [/argent/, "Silver"], [/dore|or\b/, "Gold"]];
+  async function grailedFill(l) {
+    const rows = [];
+    const t = pnorm([l.title, l.category, (l.categoryPath || []).join(" ")].join(" "));
+    const hit = GR_CAT.find(([re]) => re.test(t));
+    const men = /\bhommes?\b|\bmen\b/.test(t) && !/\bfemmes?\b/.test(t);
+    // Les rayons Grailed : Menswear / Womenswear. Sacs, robes, jupes, talons et bijoux : Womenswear par défaut.
+    if (await pickValue(/^department\b/, [men ? "menswear" : "womenswear", men ? "men" : "women"], { loose: true })) { rows.push("rayon"); await psleep(700); }
+    if (hit) {
+      const [, cat, sub] = hit;
+      if (await pickValue(/^category\b/, [cat, cat.split(" ")[0]], { loose: true })) { rows.push("catégorie"); await psleep(700); }
+      if (sub && await pickValue(/^sub.?category\b/, [sub, sub.split(" ")[0]], { loose: true })) rows.push("sous-catégorie");
+    } else send({ type: "lbc:fillDiag", info: `grailed : aucune catégorie pour « ${String(l.title || "").slice(0, 60)} »` }).catch(() => {});
+    // Créateur obligatoire : la marque de l'annonce, sinon « Unbranded » (articles sans marque).
+    if (await pickValue(/^designers?\b/, [l.from === "vinted" && l.brand ? l.brand : "unbranded", "unbranded", "unknown"], { search: true, loose: true })) rows.push("créateur");
+    // Jamais « New » (règle AliEdge) : très bon état → Gently Used.
+    if (await pickValue(/^condition\b/, [/satisfaisant|correct/.test(pnorm(l.condition || "")) ? "used" : "gently used", "used"], { loose: true })) rows.push("état");
+    const col = GR_COLOR.find(([re]) => re.test(pnorm(`${l.color || ""} ${l.title || ""}`)))?.[1];
+    if (col) { const el = textFieldByLabel?.(/^colou?r\b/); if (el && isEmpty(el)) { setValue(el, col); rows.push("couleur"); } else if (await pickValue(/^colou?r\b/, [col], { loose: true })) rows.push("couleur"); }
+    if (l.size) { const sz = /unique/i.test(l.size) ? ["one size", "os"] : String(l.size).toUpperCase().split(/[\/,|]|\s+/).filter(Boolean).map((x) => x.toLowerCase()); if (await pickValue(/^size\b/, sz, { loose: true })) rows.push("taille"); }
+    else if (hit && /Bags|Jewelry|Accessories/.test(hit[1]) && await pickValue(/^size\b/, ["one size", "os"], { loose: true })) rows.push("taille");
     return rows;
   }
 
@@ -640,10 +683,11 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       // Listes du site : la catégorie d'abord (elle fait apparaître taille, marque, état), puis le reste.
       const rows = [...fbRows];
       if (CH === "depop") rows.push(...await depopFill(l));
+      else if (CH === "grailed") rows.push(...await grailedFill(l));
       else if (CH !== "facebook" && l.categoryPath?.length && await pickCategory(l.categoryPath)) { rows.push("catégorie"); await psleep(1200); }
-      if (CH !== "depop" && l.size && (await pickValue(/^taille\b/, [l.size]) || choose("size", [norm(l.size)]))) rows.push("taille");
-      if (CH !== "depop" && l.brand && !brandInput && await pickValue(/^marque\b/, [l.brand], { search: true })) rows.push("marque");
-      if (CH !== "depop" && l.condition && (await pickValue(/^(etat|condition)\b/, condWords(l.condition), { loose: CH === "facebook" }) || choose("condition", condWords(l.condition)))) rows.push("état");
+      if (!["depop", "grailed"].includes(CH) && l.size && (await pickValue(/^taille\b/, [l.size]) || choose("size", [norm(l.size)]))) rows.push("taille");
+      if (!["depop", "grailed"].includes(CH) && l.brand && !brandInput && await pickValue(/^marque\b/, [l.brand], { search: true })) rows.push("marque");
+      if (!["depop", "grailed"].includes(CH) && l.condition && (await pickValue(/^(etat|condition)\b/, condWords(l.condition), { loose: CH === "facebook" }) || choose("condition", condWords(l.condition)))) rows.push("état");
       const addr = (await send({ type: "settings:sellAddress" }))?.data;
       if (addr && await fillAddress(addr)) rows.push("adresse");
       // Facebook : lieu de l'annonce = la ville choisie dans AliEdge (Réglages ou page Leboncoin, Paris par défaut).
