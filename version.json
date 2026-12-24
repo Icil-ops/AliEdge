@@ -1,7 +1,7 @@
 {
-  "version": "3.8.43",
-  "notes": "Leboncoin : bouton « Relancer les offres » dans la messagerie (offres sans suite, 3 relances puis suppression proposée). Catalogue : Depop et Grailed en plus de Facebook, et un prix estimé pour les fiches sans prix.",
+  "version": "3.8.44",
+  "notes": "Warehouse : quand tu déposes un article sur ivanbara.com/warehouse, AliEdge prend sa photo Shein, Temu ou AliExpress et elle s'affiche tout de suite.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-15",
+  "releaseDate": "2026-12-24",
   "minVersion": "3.0.0"
 }

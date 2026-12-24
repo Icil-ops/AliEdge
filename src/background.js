@@ -7,6 +7,7 @@ import { buildQuery, guessCategory, LBC_CATS } from "./lib/text.js";
 import { extractProduct, detectPlatform, sourceIdFromUrl, canonicalUrl } from "./lib/extract.js";
 import { tourHandlers, TOUR_CONTENT_TYPES } from "./tour.js";
 import { matchSale, titleKey, similarity } from "./lib/match.js";
+import { productImages, localImage } from "./lib/wh-photos.js";
 const STOP_CODES = new Set(["blocked", "rate_limited", "paused", "budget", "busy"]);
 
 const HISTORY_KEY = "ae_history";
@@ -2563,11 +2564,34 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
+/** Fiche déjà connue de ce navigateur : onglet ouvert, sinon produits analysés récemment. Rien n'est chargé. */
+async function knownProduct(link) {
+  const id = sourceIdFromUrl(link), site = detectPlatform(link);
+  if (!id || !site) return null;
+  const tab = (await chrome.tabs.query({})).find((t) => t.url && !t.discarded && detectPlatform(t.url) === site && sourceIdFromUrl(t.url) === id);
+  const p = tab ? await currentProduct(tab.id).catch(() => null) : null;
+  if (p?.images?.length) return p;
+  const e = (await getList(HISTORY_KEY).catch(() => [])).find((x) => x.product?.platform === site && String(x.product?.source_id || "") === id);
+  return e?.product ? { ...e.product, images: e.product.images || (e.product.image ? [e.product.image] : []) } : null;
+}
+
 chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   let origin = "";
   try { origin = new URL(sender.url || sender.origin || "").origin; } catch { /* inconnu */ }
   if (!WH_ORIGINS.includes(origin) || !/^\/warehouse/.test(new URL(sender.url || "https://x/").pathname)) return false;
   if (msg?.type === "wh:ping") { sendResponse({ ok: true, version: chrome.runtime.getManifest().version }); return false; }
+  // Photo et fiche des articles déposés à la warehouse, lues sans cookies sur le site du fournisseur (lib/wh-photos.js).
+  if (msg?.type === "wh:productImages") {
+    (async () => {
+      if (aeDisabled) throw Object.assign(new Error("AliEdge est désactivé dans l'extension (Réglages)."), { code: "disabled" });
+      const { ae_wh_pauses: pauses = {} } = await chrome.storage.local.get("ae_wh_pauses");
+      const open = msg.open === true && Array.isArray(msg.urls) && msg.urls.length === 1 ? readProductForBarapics : null;
+      const r = await productImages(msg.urls, { pauses, local: knownProduct, open, image: localImage });
+      await chrome.storage.local.set({ ae_wh_pauses: r.pauses });
+      return r.items;
+    })().then((data) => sendResponse({ ok: true, data })).catch((e) => sendResponse({ ok: false, error: e?.message || "Lecture impossible.", code: e?.code || "" }));
+    return true;
+  }
   if (msg?.type !== "wh:pendingSales") return false;
   (async () => {
     const market = (await getSettings()).market || "fr";
