@@ -1490,12 +1490,22 @@ async function extTab(before, flowUrl, finalRe) {
 }
 
 // Clochette avant de publier (14/12) : jouée quand le réglage est actif, silencieuse quand il est coupé.
+// Depuis la 3.8.45, jouée dans la page elle-même (plus d'autorisation « offscreen ») : demandée ici depuis une vraie page.
 {
   const sw = await ctx.newPage();
   await sw.goto(app("/compte"));
-  const on = await sw.evaluate(() => chrome.runtime.sendMessage({ type: "sound:post" }));
+  const pg = await ctx.newPage();
+  await pg.goto("https://www.vinted.fr/catalog?clochette=1");
+  await pg.mouse.click(5, 5);
+  const ring = () => sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "https://www.vinted.fr/catalog?clochette=1*" });
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => chrome.runtime.sendMessage({ type: "sound:post" }) });
+    return r?.result;
+  });
+  const on = await ring();
   await sw.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...(r.ae_settings || {}), postSound: false } }); });
-  const off = await sw.evaluate(() => chrome.runtime.sendMessage({ type: "sound:post" }));
+  const off = await ring();
+  await pg.close();
   const toggle = await sw.evaluate(() => !!document.querySelector('[data-set="postSound"]'));
   await sw.evaluate(async () => { const r = await chrome.storage.local.get("ae_settings"); await chrome.storage.local.set({ ae_settings: { ...(r.ae_settings || {}), postSound: true } }); });
   check("Clochette avant de publier : jouée par défaut, coupée par le réglage « Petit son avant de publier »", on?.data?.played === true && off?.data?.played === false && toggle, JSON.stringify({ on, off, toggle }));

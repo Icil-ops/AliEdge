@@ -1,7 +1,7 @@
 {
-  "version": "3.8.44",
+  "version": "3.8.45",
   "notes": "Warehouse : quand tu déposes un article sur ivanbara.com/warehouse, AliEdge prend sa photo Shein, Temu ou AliExpress et elle s'affiche tout de suite.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-24",
+  "releaseDate": "2026-12-26",
   "minVersion": "3.0.0"
 }

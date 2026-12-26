@@ -2427,12 +2427,12 @@ const handlers = {
   "vinted:self": async ({ id, market, login }) => { await addOwnSeller(id, MARKETS[market] ? market : "fr", login); return {}; },
   // Diagnostic anonyme de la reconnaissance du compte Vinted (aucun identifiant) : visible dans les erreurs de l'admin.
   // Clochette discrète : il ne reste qu'à cliquer sur « Publier » (une fois par annonce, désactivable dans Réglages).
-  "sound:post": async () => {
-    if ((await getSettings()).postSound === false) return { played: false };
+  // Joué par la page elle-même (l'ancienne autorisation « offscreen » bloquait la publication sur le Chrome Web Store).
+  "sound:post": async (_msg, sender) => {
+    if ((await getSettings()).postSound === false || sender?.tab?.id == null) return { played: false };
     try {
-      if (!(await chrome.offscreen.hasDocument?.())) await chrome.offscreen.createDocument({ url: "src/offscreen/chime.html", reasons: ["AUDIO_PLAYBACK"], justification: "Petit son quand il ne reste qu'à publier l'annonce" });
-      await chrome.runtime.sendMessage({ type: "offscreen:chime" }).catch(() => {});
-      return { played: true };
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: sender.tab.id }, func: chimeInPage });
+      return { played: !!r?.result };
     } catch { return { played: false }; }
   },
   "lbc:fillDiag": async ({ info }) => { const t = String(info || "").replace(/[^\p{L}\p{N} .,'’/|·:()&-]/gu, "").slice(0, 400); if (t.length > 5) noteError("diag:lbcfill", t); return {}; },
@@ -2616,3 +2616,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
   return true;
 });
+
+// Petite clochette très légère (synthétisée, aucun fichier). Exécutée dans la page : doit rester autonome.
+// Chrome la laisse muette si le membre n'a encore rien touché dans la page.
+async function chimeInPage() {
+  const ctx = new AudioContext();
+  if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
+  if (ctx.state !== "running") { ctx.close().catch(() => {}); return false; }
+  const t = ctx.currentTime + 0.02;
+  const out = ctx.createGain();
+  out.gain.value = 0.09; // très discret
+  out.connect(ctx.destination);
+  // Deux petites notes de clochette (harmoniques légèrement désaccordées, décroissance rapide).
+  for (const [f, at] of [[1568, 0], [2093, 0.11]]) {
+    for (const [mult, vol] of [[1, 1], [2.76, 0.25], [5.4, 0.08]]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = f * mult;
+      g.gain.setValueAtTime(0, t + at);
+      g.gain.linearRampToValueAtTime(vol, t + at + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.9);
+      o.connect(g); g.connect(out);
+      o.start(t + at); o.stop(t + at + 1);
+    }
+  }
+  setTimeout(() => ctx.close().catch(() => {}), 1500);
+  return true;
+}
