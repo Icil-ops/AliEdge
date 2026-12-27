@@ -122,7 +122,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     const key = (urls || []).slice(0, 10).join("|");
     if (photoCache.has(key)) return photoCache.get(key);
     const files = await readPhotoFiles(urls);
-    if (files.length) photoCache.set(key, files);
+    if (files.length >= Math.min((urls || []).length, 10)) photoCache.set(key, files); // lecture incomplète : relue au prochain essai
     return files;
   }
   async function readPhotoFiles(urls) {
@@ -147,15 +147,31 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   }
   async function addPhotos(urls) {
     if (!urls?.length) return 0;
-    const input = [...document.querySelectorAll('input[type="file"]')].find((i) => !i.disabled && /image|jpe?g|png|webp|^$/i.test(i.accept || ""));
+    const fileInput = () => { const all = [...document.querySelectorAll('input[type="file"]')].filter((i) => !i.disabled && /image|jpe?g|png|webp|^$/i.test(i.accept || "")); return all.find((i) => i.multiple) || all[0] || null; };
+    const input = fileInput();
     const zone = input ? null : [...document.querySelectorAll("div, label, section, button")]
       .filter((el) => /glissez|d[ée]posez|ajouter des photos|importer|parcourir|add photos/i.test(el.textContent || "") && el.offsetParent !== null)
       .sort((a, b) => (a.textContent || "").length - (b.textContent || "").length)[0];
     if (!input && !zone) return 0;
     const files = await photoFiles(urls);
     if (!files.length) return 0;
+    if (input && !input.multiple) {
+      // Champ qui ne prend qu'une photo à la fois : une par une (avant : seule la première partait).
+      let n = 0;
+      for (const f of files) {
+        const el = fileInput();
+        if (!el) break;
+        const one = new DataTransfer(); one.items.add(f);
+        el.files = one.files;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        n++;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      return n;
+    }
     const dt = new DataTransfer();
-    for (const f of input && !input.multiple ? files.slice(0, 1) : files) dt.items.add(f);
+    for (const f of files) dt.items.add(f);
     if (input) {
       input.files = dt.files;
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -709,7 +725,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       if ((n || ph) && !chimed) { chimed = true; send({ type: "sound:post" }).catch(() => {}); }
       autoPublish({ ph, rows, title: !!(field("title") || fieldNear("title"))?.value, price: !isEmpty(field("price") || fieldNear("price") || { value: "" }) }).catch(() => {});
       msg.textContent = n || ph
-        ? `${n} champ${n > 1 ? "s" : ""} rempli${n > 1 ? "s" : ""}${ph ? `, ${ph} photo${ph > 1 ? "s" : ""} ajoutée${ph > 1 ? "s" : ""}` : ""}. Vérifie, complète ce qui manque${picked.length ? "" : " (catégorie, état, taille)"}, puis publie l'annonce.`
+        ? `${n} champ${n > 1 ? "s" : ""} rempli${n > 1 ? "s" : ""}${ph ? `, ${ph} photo${ph > 1 ? "s" : ""} ajoutée${ph > 1 ? "s" : ""}${ph < Math.min((l.photos || []).length, 10) ? ` sur ${Math.min(l.photos.length, 10)} (ajoute celles qui manquent)` : ""}` : ""}. Vérifie, complète ce qui manque${picked.length ? "" : " (catégorie, état, taille)"}, puis publie l'annonce.`
         : "Les champs ne sont pas encore affichés sur cette étape : utilise les boutons « Copier ».";
     });
     panel.querySelector("[data-done]")?.addEventListener("click", async () => { await send({ type: `${CH}:clearListing` }); ui.host.remove(); });

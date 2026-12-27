@@ -1,7 +1,7 @@
 {
-  "version": "3.8.45",
-  "notes": "Warehouse : quand tu déposes un article sur ivanbara.com/warehouse, AliEdge prend sa photo Shein, Temu ou AliExpress et elle s'affiche tout de suite.",
+  "version": "3.8.46",
+  "notes": "Leboncoin : toutes les photos de l'annonce sont ajoutées (avant, certaines étaient retirées par erreur), et la bonne catégorie est choisie pour les abat-jour, suspensions, décorations murales et consoles.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-26",
+  "releaseDate": "2026-12-27",
   "minVersion": "3.0.0"
 }

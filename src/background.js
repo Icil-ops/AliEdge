@@ -1331,7 +1331,7 @@ const PRICE_BY_TYPE = [
   [/\b(bottes?|bottines?|baskets?|sneakers?|mules?|chaussures?|sandales?|escarpins?|mocassins?)/, 32],
   [/\b(sac de voyage|valise|polochon)/, 35], [/\b(cabas|sac a main|tote)/, 28], [/\b(sacs?|besace|bandouliere|pochette)/, 25],
   [/\b(bijou|collier|bracelet|bague|boucles?)/, 12], [/\b(montre)/, 25], [/\b(ceinture|echarpe|foulard|bonnet|casquette|chapeau)/, 15],
-  [/\b(meuble|table|commode|etagere|chaise)/, 45], [/\b(lampe|luminaire|suspension|lampadaire)/, 35], [/\b(tapis|tapisserie|tenture|miroir|tableau)/, 35],
+  [/\b(meuble|table|commode|etagere|chaise)/, 45], [/\b(abat.?jour|lampe|luminaire|suspension|lampadaire|lustre)/, 35], [/\b(tapis|tapisserie|tenture|miroir|tableau)/, 35],
   [/\b(statue|figurine|vase|bougie|deco|decoration|coussin|plaid)/, 25],
 ];
 async function estimatePrices(list) {
@@ -2152,7 +2152,12 @@ const handlers = {
           }
         }
       } catch { /* site d'images qui refuse : on passe par le serveur */ }
-      if (!item) { try { const r = await barapics({ action: "imageproxy", url: u }); if (r?.b64) item = { type: r.type || "image/jpeg", b64: r.b64 }; } catch { /* photo indisponible */ } }
+      // Une coupure d'un instant ne doit pas faire perdre une photo : jusqu'à 3 essais.
+      for (let k = 0; !item && k < 3; k++) {
+        if (k) await new Promise((r) => setTimeout(r, 800 * k));
+        try { const r = await barapics({ action: "imageproxy", url: u }); if (r?.b64) item = { type: r.type || "image/jpeg", b64: r.b64 }; }
+        catch (e) { if (e?.status === 429 || e?.status === 413 || e?.code === "auth") break; }
+      }
       if (item) out.push(item);
     }
     return out;

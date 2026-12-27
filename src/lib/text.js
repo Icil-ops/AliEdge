@@ -98,7 +98,7 @@ export const LBC_CATS = [
   [/montre|bijou|collier|bracelet|bague|boucle/i, "Montres & Bijoux"],
   [/bébé|puériculture/i, "Équipement bébé"],
   [/jouet|jeu|peluche|figurine/i, "Jeux & Jouets"],
-  [/déco|lampe|coussin|bougie|vase|cadre|maison/i, "Décoration"],
+  [/déco|abat-jour|suspension|luminaire|lustre|lampe|horloge|miroir|coussin|bougie|vase|cadre|maison/i, "Décoration"],
   [/vêtement|robe|jupe|pantalon|jean|pull|sweat|t-shirt|tee|chemise|veste|manteau|top|short|legging|haut/i, "Vêtements"],
 ];
 export function lbcListing(l) {

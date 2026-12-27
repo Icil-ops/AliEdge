@@ -202,31 +202,67 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     for (let i = 0; i < 6 && box && box.querySelectorAll("img").length < 2; i++) box = box.parentElement;
     return box ? Math.max(1, box.querySelectorAll("img").length) : 1;
   }
+  // Mosaïque retirée seulement à partir de la 5e photo : c'est toujours là que Vinpic la met. Avant le 27/12, une horloge,
+  // une console ou un cadre bien droits passaient pour des mosaïques et 3 vraies photos sur 4 étaient jetées.
+  let photosWanted = 0; // nombre de photos que l'annonce doit recevoir (pour prévenir s'il en manque)
+  const photoInput = () => {
+    const all = [...document.querySelectorAll('input[type="file"]')].filter((i) => !i.disabled && /image|jpe?g|png|webp|^$/i.test(i.accept || ""));
+    return all.find((i) => i.multiple) || all[0] || null;
+  };
+  const giveFiles = (input, list) => {
+    const dt = new DataTransfer();
+    for (const f of list) dt.items.add(f);
+    input.files = dt.files;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  /** Attend que l'annonce affiche n photos (15 s au plus) : on ne quitte jamais l'étape pendant l'envoi. */
+  async function waitPhotos(n, ms = 15_000) {
+    const end = Date.now() + ms;
+    while (Date.now() < end && adPhotoCount() < n) await new Promise((r) => setTimeout(r, 400));
+    return adPhotoCount();
+  }
   async function addPhotos(urls, { dropCollage = false } = {}) {
+    photosWanted = 0;
     if (!urls?.length) return 0;
-    const input = [...document.querySelectorAll('input[type="file"]')].find((i) => !i.disabled && /image|jpe?g|png|webp|^$/i.test(i.accept || ""));
+    const input = photoInput();
     const zone = input ? null : [...document.querySelectorAll("div, label, section, button")]
       .filter((el) => /glissez|d[ée]posez|ajouter des photos|importer|parcourir|add photos/i.test(el.textContent || "") && el.offsetParent !== null)
       .sort((a, b) => (a.textContent || "").length - (b.textContent || "").length)[0];
     if (!input && !zone) return 0;
     let files = await photoFiles(urls);
-    if (dropCollage && files.length > 1) {
-      const keep = [];
-      for (const f of files) if (!(await isCollage(f))) keep.push(f);
-      if (keep.length) files = keep;
+    const unread = Math.min(urls.length, 10) - files.length;
+    if (dropCollage && files.length > 4) {
+      const keep = files.slice(0, 4);
+      for (const f of files.slice(4)) if (!(await isCollage(f))) keep.push(f);
+      files = keep;
     }
     if (!files.length) return 0;
-    const dt = new DataTransfer();
-    for (const f of input && !input.multiple ? files.slice(0, 1) : files) dt.items.add(f);
-    if (input) {
-      input.files = dt.files;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    } else {
+    photosWanted = files.length + unread;
+    if (input && !input.multiple) {
+      // Champ qui ne prend qu'une photo à la fois : une par une, en attendant que chacune soit affichée.
+      let n = 0;
+      for (const f of files) {
+        const el = photoInput();
+        if (!el) break;
+        const before = adPhotoCount();
+        giveFiles(el, [f]); n++;
+        await waitPhotos(before + 1, 6000);
+      }
+      return n;
+    }
+    if (input) giveFiles(input, files);
+    else {
+      const dt = new DataTransfer();
+      for (const f of files) dt.items.add(f);
       for (const type of ["dragenter", "dragover", "drop"]) zone.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
     }
-    return dt.files.length;
+    await waitPhotos(files.length);
+    return files.length;
   }
+  const photosMsg = (n) => n < photosWanted
+    ? `Attention : ${n} photo${n > 1 ? "s" : ""} sur ${photosWanted} seulement. Ajoute celles qui manquent avant de publier.`
+    : `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`;
 
   // ───────── Listes déroulantes du site (catégorie, marque, état, taille) : on ouvre la ligne, on repère les choix
   // apparus après le clic (différence avant / après), on tape la recherche s'il y a un champ, on clique le bon choix.
@@ -305,7 +341,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     coussin: ["coussin", "oreiller", "housse de coussin"],
     "linge de lit": ["drap", "couette", "parure", "taie"],
     plaid: ["plaid", "couverture", "jete de", "jete canape"],
-    lampe: ["lampe", "abat jour", "suspension lumineuse", "lustre", "luminaire", "applique", "lampadaire"],
+    lampe: ["lampe", "abat jour", "suspension lumineuse", "lustre", "luminaire", "applique", "lampadaire", "plafonnier"],
     sac: ["sac", "cabas", "pochette", "besace", "bandouliere"],
     bijou: ["bijou", "collier", "bracelet", "bague", "boucle"],
     decoration: ["decoration", "deco", "couronne", "guirlande", "boule de noel", "bougie", "vase", "cadre", "photophore", "bougeoir"],
@@ -321,8 +357,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     "pele mele": ["pele mele", "porte photos", "pele-mele"],
     panier: ["panier", "corbeille", "rangement en osier", "paniere"],
     plante: ["plante artificielle", "fleurs artificielles", "fleur sechee", "bouquet"],
-    luminaire: ["lampe", "luminaire", "suspension lumineuse", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
-    eclairage: ["lampe", "luminaire", "suspension lumineuse", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
+    luminaire: ["lampe", "abat jour", "luminaire", "suspension lumineuse", "plafonnier", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
+    eclairage: ["lampe", "abat jour", "luminaire", "suspension lumineuse", "plafonnier", "lustre", "applique", "lampadaire", "guirlande lumineuse", "veilleuse", " led"],
     table: ["table d appoint", "table basse", "table de chevet", "boutde", "gueridon", "console", "table a manger", "table pliante"],
     appoint: ["table d appoint", "boutde", "gueridon"],
     chevet: ["tablechevet", "boutdelit"],
@@ -353,7 +389,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     return sc;
   }
   // Expressions qui trompent le choix par mots : « bout de canapé » est une table, pas un canapé.
-  const PHRASES = [[/\bbouts? de (canape|lit)\b/g, "table d appoint boutde$1"], [/\btables? de chevet\b/g, "table de chevet tablechevet"], [/\btables? d.appoint\b/g, "table d appoint"]];
+  const PHRASES = [[/\bbouts? de (canape|lit)\b/g, "table d appoint boutde$1"], [/\btables? de chevet\b/g, "table de chevet tablechevet"], [/\btables? d.appoint\b/g, "table d appoint"],
+    [/\bsuspensions?\b(?! (murale|lumineuse|macrame|decorative))/g, "suspension lumineuse"]];
   const phrased = (t) => PHRASES.reduce((x, [re, to]) => x.replace(re, to), t);
   /** La liste ouverte par ce bouton : celle qu'il pilote (aria-controls), sinon la liste visible la plus proche. */
   function openList(trig) {
@@ -366,7 +403,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
   }
   const shownText = (trig) => pnorm(trig.tagName === "SELECT" ? trig.selectedOptions?.[0]?.textContent : trig.tagName === "INPUT" ? trig.value : trig.textContent);
   async function pickByText(trig, title, desc = "", cat = "") {
-    title = phrased(title); desc = phrased(desc);
+    title = phrased(title).replace(/\babat-jour/g, "abat jour"); desc = phrased(desc).replace(/\babat-jour/g, "abat jour");
     const before = new Set(leaves());
     press(trig);
     if (trig.tagName === "INPUT") { trig.focus(); trig.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", keyCode: 40, bubbles: true })); }
@@ -600,6 +637,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/\b(chaussures?|baskets?|bottes?|bottines?|sandales?|escarpins?|sneakers?|santiags?|mocassins?|derbies|chaussons?|tongs?)\b/, "mode", [/^chaussures/]],
     [/\b(sacs?|sacoche|valise|bagage|portefeuille|porte.monnaie|ceinture|echarpe|foulard|bandana|bonnet|cagoule|casquette|beret|chapeau|lunettes|gants|cravate|parapluie)\b/, "mode", [/^accessoires/, /bagagerie/]],
     [/\b(robe|jupe|pull|sweat|hoodie|veste|manteau|doudoune|parka|blouson|trench|cardigan|gilet|chemise|chemisier|blouse|t.shirt|tee.shirt|top|debardeur|bustier|corset|jean|pantalon|jogging|legging|short|combinaison|ensemble (?:pull|short|pantalon|jogging|survetement|veste)|pyjama|maillot|lingerie|soutien.gorge|poncho|cape|blazer|costume|vetements?)\b/, "mode", [/^vetements/]],
+    // Meuble avant la console de jeux : « Console industrielle bois et métal ».
+    [/\b(tables? consoles?|consoles? (d.entree|industrielles?|murales?|de couloir|en bois|en metal|bois|metal|extensibles?)|consoles?(?=.*\b(tiroirs?|etageres?|entree|couloir|bois)\b))/, "maison & jardin", [/^ameublement/]],
     [/\b(telephone|iphone|smartphone|coque|chargeur|ecouteurs?|airpods|montre connectee)\b/, "electronique", [/^accessoires telephone/, /^telephones/]],
     [/\b(console|playstation|ps[45]|xbox|nintendo|switch|manette)\b/, "electronique", [/^consoles/]],
     [/\b(jeux? video)\b/, "electronique", [/^jeux video/]],
@@ -607,10 +646,10 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     [/\b(tablette|liseuse|ipad|kindle)\b/, "electronique", [/^tablettes/]],
     [/\b(appareil photo|camera|enceinte|casque audio|barre de son|projecteur|videoprojecteur|platine|radio)\b/, "electronique", [/^photo/, /audio/]],
     [/\b(vaisselle|tasses?|mugs?|assiettes?|verres? a (?:vin|eau|pied|cocktail|biere|whisky)|service de verres|couverts|theiere|carafe|plateau)\b/, "maison & jardin", [/^arts de la table/]],
-    [/\b(tableau|peinture|toile|cadre|poster|affiche|deco|decoration|lampe|luminaire|vase|bougie|bougeoir|miroir|sculptures?|statues?|statuettes?|buste|plaque|rideaux?|voilage|coussin|horloge|guirlande|tapis|sapin|photophore|attrape.reves|murale?|arbre de vie|suspension|applique)\b/, "maison & jardin", [/^decoration/]],
-    [/\b(meuble|chaise|fauteuil|canape|table basse|table|etagere|commode|armoire|bureau|tabouret|pouf|lit)\b/, "maison & jardin", [/^ameublement/]],
+    [/\b(tableau|peinture|toile|cadre|poster|affiche|deco|decoration|abat.?jours?|lampes?|lampadaires?|lustres?|plafonniers?|veilleuses?|luminaires?|vases?|bougie|bougeoir|miroir|sculptures?|statues?|statuettes?|buste|plaque|rideaux?|voilage|coussin|horloge|guirlande|tapis|sapin|photophore|attrape.reves|murale?|arbre de vie|suspensions?|appliques?|decors?|paravent|mural)\b/, "maison & jardin", [/^decoration/]],
+    [/\b(meuble|chaise|fauteuil|canape|table basse|table|etagere|commode|armoire|bureau|tabouret|pouf|lit|banc|buffet|bibliotheque|portant|porte.manteau|coiffeuse|gueridon|chevet|console)\b/, "maison & jardin", [/^ameublement/]],
     [/\b(aspirateur|robot cuiseur|cafetiere|machine a cafe|bouilloire|grille.pain|friteuse|mixeur|micro.ondes|electromenager)\b/, "maison & jardin", [/electromenager/]],
-    [/\b(plantes?|jardin|jardinage|pots? de fleurs?|arrosoir|barbecue)\b/, "maison & jardin", [/^plantes/, /jardin/]],
+    [/\b(plantes?|jardin|jardinage|serre|jardiniere|pots? de fleurs?|arrosoir|barbecue)\b/, "maison & jardin", [/^plantes/, /jardin/]],
     [/\b(perceuse|visseuse|outils?|bricolage)\b/, "maison & jardin", [/^bricolage/]],
     [/\b(figurines?|jouets?|peluches?|lego|puzzle|jeux? de societe|echiquier|echecs|poupees?|miniatures?|playmobil|carte pokemon|jeu)\b/, "loisirs", [/^jeux & jouets/, /^jeux et jouets/, /^jouets/, /^collection/]],
     [/\b(guitare|piano|clavier midi|tambour|drum|ukulele|violon|batterie|flute|instrument)/, "loisirs", [/^instruments/]],
@@ -728,7 +767,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       const b = e.currentTarget, msg = panel.querySelector("[data-fillmsg]");
       b.textContent = "Ajout des photos…";
       const n = await addPhotos(l.photos || [], { dropCollage: l.from === "barapics" });
-      if (n > 0) { b.textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}`; return; }
+      if (n > 0) { b.textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}`; msg.textContent = photosMsg(n); return; }
       b.textContent = "Ajouter les photos à l'annonce";
       msg.innerHTML = `Ajout automatique impossible sur cette étape : ouvre les photos et enregistre-les, puis glisse-les dans l'annonce. ${(l.photos || []).slice(0, 10).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">photo ${i + 1}</a>`).join(" · ")}`;
     });
@@ -869,7 +908,7 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
           photosBusy = false;
           const msg = panel.querySelector("[data-fillmsg]");
           if (!n && adPhotoCount()) n = adPhotoCount(); // ajoutées malgré tout (Leboncoin les a déjà mises en ligne)
-          if (n) { photosDone = true; mark("photos"); try { sessionStorage.setItem(`${key}_photos_done`, "1"); } catch { /* rien */ } if (msg) msg.textContent = `${n} photo${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}. Relis tout avant de publier : c'est toi qui publies l'annonce.`; }
+          if (n) { photosDone = true; mark("photos"); try { sessionStorage.setItem(`${key}_photos_done`, "1"); } catch { /* rien */ } if (msg) msg.textContent = photosMsg(n); if (n < photosWanted) send({ type: "lbc:fillDiag", info: `photos incomplètes · ${n} sur ${photosWanted}` }).catch(() => {}); }
           else {
             // Échec (photos pas encore téléchargées, zone pas prête) : on réessaie, 3 fois au plus, et on le dit.
             photoFails += 1;
