@@ -31,8 +31,10 @@ jobs:
         run: ./tools/pack.sh
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true # quota de stockage GitHub plein : les tests comptent, pas la copie
         with:
           name: aliedge
           path: |
             dist/*.zip
             shots/*.png
+          retention-days: 3
