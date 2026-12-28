@@ -1,4 +1,5 @@
 // AliEdge — service worker : session, analyses, catalogue, suivis, détection des ventes.
+import { detectSales } from "./lib/own-sales.js";
 import { DEFAULT_SETTINGS, MARKETS, SITE_URL } from "./config.js";
 import * as sb from "./lib/supabase.js";
 import * as vinted from "./lib/vinted.js";
@@ -926,6 +927,7 @@ chrome.notifications.onClicked.addListener(async (id) => {
     chrome.tabs.create({ url: chrome.runtime.getURL("app/app.html?mode=tab#/analyse") });
     return;
   }
+  if (id.startsWith("mine-")) { chrome.notifications.clear(id); chrome.tabs.create({ url: `https://www.vinted.fr/items/${id.slice(5)}` }); return; }
   if (id.startsWith("sale-")) {
     chrome.notifications.clear(id);
     const st = await salesState();
@@ -1126,7 +1128,37 @@ const wardrobeSeen = new Map();
 // communauté. Les ventes sont lues sur son propre dressing quand il l'ouvre (aucune requête en plus vers Vinted).
 // Au premier passage après l'activation, les ventes déjà faites servent seulement de point de départ.
 const OWN_SOLD_KEY = "ae_own_sold";
+// ───────────────────────── Mes ventes : prévenir le membre dès qu'une de ses annonces passe « vendue »
+// Notification sur l'ordinateur, puis Discord ou Telegram s'il les a réglés pour lui seul. Compte admin : Polaris (ivanbara.com),
+// qui prévient lui-même sur Discord et évite les doublons avec le mail de Vinted. Aucune requête vers Vinted.
+let ownQueue = Promise.resolve();
+function trackOwnSales(items) { ownQueue = ownQueue.then(() => trackOwnSalesNow(items)).catch(() => {}); return ownQueue; }
+async function trackOwnSalesNow(items) {
+  const KEYS = ["ae_own_track", "ae_own_track_wait"];
+  const r = await chrome.storage.local.get(KEYS);
+  const { state, sales } = detectSales(r.ae_own_track, items);
+  const wait = [...(r.ae_own_track_wait || []), ...sales].slice(-20);
+  await chrome.storage.local.set({ ae_own_track: state, ae_own_track_wait: wait });
+  for (const s of sales.slice(0, 5)) {
+    chrome.notifications.create(`mine-${s.id}`, { type: "basic", iconUrl: "icons/icon128.png", title: `Vendu : ${eur0(s.prix)}`, message: s.titre.slice(0, 100), priority: 2 });
+  }
+  if (!wait.length) return;
+  const m = await me().catch(() => null);
+  if (m?.admin) {
+    const session = await sb.getSession().catch(() => null);
+    if (!session) return;
+    const res = await fetch("https://ivanbara.com/api/pilote", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action: "vinted", ventes: wait }), signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (!res || res.status >= 500) return; // site indisponible : renvoyé à la prochaine visite du dressing
+  } else if (m) {
+    const { ae_alerts: cfg } = await chrome.storage.local.get("ae_alerts");
+    // Salon partagé du Skool activé : on n'y envoie jamais une vente personnelle.
+    if ((cfg?.discord || cfg?.telegram) && !cfg.shareSkool) await sendPhoneAlerts(wait.map((s) => ({ title: s.titre, price: s.prix, url: s.url, photo_url: s.photo, filterName: "Tu viens de vendre" }))).catch(() => {});
+  } else return;
+  await chrome.storage.local.set({ ae_own_track_wait: [] });
+}
+
 async function noteOwnSales(sellerId, market, items, fullWardrobe) {
+  trackOwnSales(items);
   const settings = await getSettings();
   if (settings.shareSales !== true || !sellerId) return;
   const sold = (items || []).filter((i) => i && i.status === "sold" && Number(i.vinted_id) > 0 && Number(i.price) > 0);
@@ -2294,6 +2326,7 @@ const handlers = {
     // Page d'une seule annonce : on ne remplace pas la liste du dressing.
     if (list.length && !single) await chrome.storage.local.set({ ae_own_items: { at: Date.now(), market: MARKETS[market] ? market : "fr", items: list } });
     await registerOwnItems(list.map((i) => i.vinted_id), sellerId, market);
+    trackOwnSales(list);
     return { saved: list.length };
   },
   // Gestion (compte du membre, tables aliedge_stock / aliedge_sales protégées par RLS) : stock par lot et ventes.

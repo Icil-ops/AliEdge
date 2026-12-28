@@ -1,7 +1,7 @@
 {
-  "version": "3.8.46",
-  "notes": "Leboncoin : toutes les photos de l'annonce sont ajoutées (avant, certaines étaient retirées par erreur), et la bonne catégorie est choisie pour les abat-jour, suspensions, décorations murales et consoles.",
+  "version": "3.8.47",
+  "notes": "Une de tes annonces Vinted est vendue ? AliEdge te prévient dès que tu ouvres ton dressing : notification sur l'ordinateur, et Discord ou Telegram si tu les as réglés.",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-27",
+  "releaseDate": "2026-12-28",
   "minVersion": "3.0.0"
 }
