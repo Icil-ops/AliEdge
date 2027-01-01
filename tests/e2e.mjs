@@ -292,7 +292,7 @@ await ctx.route("**/*", async (route) => {
       <label role="combobox" id="fbcond" tabindex="0" onclick="fbOpen('fbcond', ['Neuf', 'D’occasion - comme neuf', 'D’occasion - bon état', 'D’occasion - assez bon état'])"><span>État</span></label>
       <label><span>Description</span><textarea id="fbd"></textarea></label>
       <div role="button">Suivant</div></main>
-      <script>function fbOpen(id, opts) { document.querySelector('[role=listbox]')?.remove(); const l = document.createElement('div'); l.setAttribute('role', 'listbox'); l.innerHTML = opts.map((o) => '<div role="option"><span>' + o + '</span></div>').join(''); document.body.appendChild(l); l.querySelectorAll('[role=option]').forEach((o) => o.onclick = (e) => { e.stopPropagation(); document.getElementById(id).dataset.v = o.textContent; l.remove(); }); }</script></body></html>` });
+      <script>function fbOpen(id, opts) { document.querySelector('[role=listbox]')?.remove(); const l = document.createElement('div'); l.setAttribute('role', 'listbox'); l.innerHTML = opts.map((o) => '<div role="option"><span>' + o + '</span></div>').join(''); document.body.appendChild(l); l.querySelectorAll('[role=option]').forEach((o) => o.onclick = (e) => { e.stopPropagation(); const b = document.getElementById(id); b.dataset.v = o.textContent; b.querySelector('b')?.remove(); b.insertAdjacentHTML('beforeend', '<b>' + o.textContent + '</b>'); l.remove(); }); }</script></body></html>` });
     return route.fulfill({ status: 404, body: "" });
   }
   if (h === "www.leboncoin.fr") {
@@ -1182,6 +1182,17 @@ async function extTab(before, flowUrl, finalRe) {
   await fb?.waitForFunction(() => document.getElementById("fbcond")?.dataset.v && document.getElementById("fbph")?.files.length, null, { timeout: 20000 }).catch(() => {});
   const f = fb ? await fb.evaluate(() => ({ t: document.getElementById("fbt").value, p: document.getElementById("fbp").value, d: document.getElementById("fbd").value, cat: document.getElementById("fbcat").dataset.v, c: document.getElementById("fbcond").dataset.v, ph: document.getElementById("fbph").files.length })) : {};
   check("Facebook Marketplace : formulaire rempli (titre, prix, description, catégorie, état, photos), aucune autre page Facebook ouverte", f.t === "Chemise à carreaux Chaps" && f.p === "10" && f.d === "Taille XL." && f.cat === "Vêtements et chaussures pour hommes" && /bon [ée]tat/i.test(f.c || "") && f.ph === 1 && fbRequests.every((x) => x.startsWith("/marketplace/")), JSON.stringify({ f, fbRequests }));
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: "facebook:clearListing", posted: false }));
+  await fb?.close();
+}
+// Facebook : l'état est toujours rempli et n'est jamais « Neuf », même si l'article est neuf ou n'a pas d'état connu (01/01/2027).
+for (const condition of ["", "Neuf avec étiquettes"]) {
+  const before = new Set(ctx.pages());
+  await page.evaluate((c) => chrome.runtime.sendMessage({ type: "facebook:open", listing: { title: "Lampe de chevet", description: "Lampe.", price: 25, condition: c, categoryPath: ["Maison"], photos: [] } }), condition);
+  const fb = await extTab(before, "https://www.facebook.com/marketplace/create/item?ae=sell", /facebook\.com\/marketplace\/create/);
+  await fb?.waitForFunction(() => document.getElementById("fbcond")?.dataset.v, null, { timeout: 20000 }).catch(() => {});
+  const c = await fb?.evaluate(() => document.getElementById("fbcond").dataset.v);
+  check(`Facebook : état rempli sans « Neuf » (${condition || "état inconnu"})`, c === "D’occasion - bon état", String(c));
   await page.evaluate(() => chrome.runtime.sendMessage({ type: "facebook:clearListing", posted: false }));
   await fb?.close();
 }

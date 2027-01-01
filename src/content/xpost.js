@@ -504,6 +504,29 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
     await psleep(1200); // Facebook ajoute alors Marque, Couleur, Matériau…
     return true;
   }
+  // État Facebook : toujours rempli, jamais « Neuf » (demande d'Ivan du 01/01/2027). Article sans état connu : « D'occasion - bon état ».
+  const FB_COND = { bon: /^(d'occasion - bon etat|used - good)$/, assez: /^(d'occasion - assez bon etat|used - fair)$/ };
+  async function fbPickCondition(l) {
+    const want = /satisfaisant|satisfactory|assez bon/.test(pnorm(l.condition)) ? FB_COND.assez : FB_COND.bon;
+    const value = (x) => pnorm(x?.textContent).replace(/^(etat|condition)\s*/, "");
+    const trigger = () => [...document.querySelectorAll('[role="combobox"], [aria-haspopup="listbox"]')].find((x) => isVis(x) && /^(etat|condition)/.test(pnorm(x.textContent)))
+      || rowTrigger(/^(etat|condition)\b/);
+    for (let k = 0; k < 4; k++) {
+      const trig = trigger();
+      if (!trig) { await psleep(900); continue; }
+      if (/occasion|used/.test(value(trig))) return true;
+      const options = () => [...document.querySelectorAll('[role="option"], [role="menuitem"], [role="menuitemradio"]')].filter((x) => isVis(x) && /occasion|used/.test(pnorm(x.textContent)));
+      if (!options().length) press(trig);
+      for (let i = 0; i < 10 && !options().length; i++) await psleep(250);
+      const found = options();
+      const opt = found.find((x) => want.test(pnorm(x.textContent))) || found.find((x) => FB_COND.bon.test(pnorm(x.textContent))) || found[0];
+      if (!opt) { await closeOpen(trig); continue; }
+      press(opt);
+      await psleep(700);
+      if (/occasion|used/.test(value(trigger()))) return true;
+    }
+    return false;
+  }
   function fbOpenDetails() {
     if ([...document.querySelectorAll("textarea")].some(visibleField)) return;
     const h = [...document.querySelectorAll("span, div")].find((x) => x.children.length === 0 && /^plus de d[ée]tails$/i.test(clean(x.textContent)) && isVis(x));
@@ -703,7 +726,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       else if (CH !== "facebook" && l.categoryPath?.length && await pickCategory(l.categoryPath)) { rows.push("catégorie"); await psleep(1200); }
       if (!["depop", "grailed"].includes(CH) && l.size && (await pickValue(/^taille\b/, [l.size]) || choose("size", [norm(l.size)]))) rows.push("taille");
       if (!["depop", "grailed"].includes(CH) && l.brand && !brandInput && await pickValue(/^marque\b/, [l.brand], { search: true })) rows.push("marque");
-      if (!["depop", "grailed"].includes(CH) && l.condition && (await pickValue(/^(etat|condition)\b/, condWords(l.condition), { loose: CH === "facebook" }) || choose("condition", condWords(l.condition)))) rows.push("état");
+      if (CH === "facebook") { if (await fbPickCondition(l)) rows.push("état"); }
+      else if (!["depop", "grailed"].includes(CH) && l.condition && (await pickValue(/^(etat|condition)\b/, condWords(l.condition)) || choose("condition", condWords(l.condition)))) rows.push("état");
       const addr = (await send({ type: "settings:sellAddress" }))?.data;
       if (addr && await fillAddress(addr)) rows.push("adresse");
       // Facebook : lieu de l'annonce = la ville choisie dans AliEdge (Réglages ou page Leboncoin, Paris par défaut).
@@ -720,6 +744,8 @@ globalThis.__aeAffClicks ||= (root) => root.addEventListener("click", (e) => {
       n += rows.length;
       const picked = rows;
       const ph = await addPhotos(l.photos || []);
+      // Facebook affiche parfois « État » après coup : dernier essai une fois les photos ajoutées.
+      if (CH === "facebook" && !rows.includes("état") && await fbPickCondition(l)) { rows.push("état"); n++; }
       b.textContent = "Tout remplir";
       // Petite clochette (une fois par annonce, désactivable dans Réglages) : il ne reste qu'à vérifier et publier.
       if ((n || ph) && !chimed) { chimed = true; send({ type: "sound:post" }).catch(() => {}); }

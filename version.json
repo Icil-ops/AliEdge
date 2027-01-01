@@ -1,7 +1,7 @@
 {
-  "version": "3.8.47",
-  "notes": "Une de tes annonces Vinted est vendue ? AliEdge te prévient dès que tu ouvres ton dressing : notification sur l'ordinateur, et Discord ou Telegram si tu les as réglés.",
+  "version": "3.8.48",
+  "notes": "Facebook Marketplace : l'état de l'article est toujours rempli, et jamais « Neuf ».",
   "storeUrl": "https://chromewebstore.google.com/detail/okkbjdadgkjdmdfepgcfeabholbgfafg",
-  "releaseDate": "2026-12-28",
+  "releaseDate": "2027-01-01",
   "minVersion": "3.0.0"
 }
